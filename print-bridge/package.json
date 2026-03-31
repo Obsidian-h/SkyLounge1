@@ -1,0 +1,22 @@
+{
+  "name": "skylounge-print-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "build": "esbuild src/index.ts --bundle --platform=node --outfile=dist/index.js --external:usb",
+    "pkg": "npm run build && pkg dist/index.js --targets node16-win-x64 --output dist/print-bridge.exe"
+  },
+  "dependencies": {
+    "dotenv": "^16",
+    "node-thermal-printer": "^4",
+    "socket.io-client": "^4"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "esbuild": "^0.24",
+    "tsx": "^4",
+    "typescript": "^5",
+    "@yao-pkg/pkg": "^6"
+  }
+}

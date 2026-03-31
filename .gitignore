@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# print-bridge
+/print-bridge/node_modules
+/print-bridge/dist

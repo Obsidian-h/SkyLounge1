@@ -1,0 +1,36 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: skyline-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: skyline
+      POSTGRES_USER: skyline
+      POSTGRES_PASSWORD: skyline123
+    ports:
+      - "5432:5432"
+    volumes:
+      - skyline_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U skyline"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    container_name: skyline-app
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      DATABASE_URL: postgresql://skyline:skyline123@db:5432/skyline
+      JWT_SECRET: skyline-kafe-gizli-anahtar-prod-2024
+      NEXT_PUBLIC_SOCKET_URL: https://skylounge.nixlab.ai
+      PORT: "3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  skyline_pgdata:

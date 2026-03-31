@@ -1,0 +1,169 @@
+import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/db";
+import { yetkiKontrol } from "@/lib/auth";
+import { getIO } from "@/lib/get-io";
+import { parseIntSafe } from "@/lib/utils";
+
+export async function GET(req: NextRequest) {
+  const kullanici = await yetkiKontrol(["GARSON", "KASA", "ADMIN"]);
+  if (!kullanici) {
+    return NextResponse.json({ hata: "Yetkisiz erişim" }, { status: 401 });
+  }
+
+  const { searchParams } = new URL(req.url);
+  const masaIdStr = searchParams.get("masaId");
+  const durum = searchParams.get("durum");
+
+  try {
+    const where: Record<string, unknown> = {};
+    if (masaIdStr) {
+      const masaId = parseIntSafe(masaIdStr);
+      if (masaId === null) {
+        return NextResponse.json({ hata: "Geçersiz masaId" }, { status: 400 });
+      }
+      where.masaId = masaId;
+    }
+    if (durum) where.durum = durum;
+
+    const siparisler = await prisma.siparis.findMany({
+      where,
+      include: {
+        kalemler: {
+          include: { urun: true },
+        },
+        kullanici: {
+          select: { id: true, ad: true, rol: true },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    return NextResponse.json(siparisler);
+  } catch (error) {
+    console.error("Siparişler listelenirken hata:", error);
+    return NextResponse.json(
+      { hata: "Siparişler listelenemedi" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(req: NextRequest) {
+  const kullanici = await yetkiKontrol(["GARSON", "KASA"]);
+  if (!kullanici) {
+    return NextResponse.json({ hata: "Yetkisiz erişim" }, { status: 401 });
+  }
+
+  const body = await req.json();
+  const { masaId, kalemler } = body;
+
+  if (!masaId || !kalemler || !Array.isArray(kalemler) || kalemler.length === 0) {
+    return NextResponse.json(
+      { hata: "masaId ve en az bir kalem gerekli" },
+      { status: 400 }
+    );
+  }
+
+  try {
+    // Masanın var olduğunu kontrol et
+    const masa = await prisma.masa.findUnique({ where: { id: masaId } });
+    if (!masa) {
+      return NextResponse.json(
+        { hata: `Masa bulunamadı: ${masaId}` },
+        { status: 404 }
+      );
+    }
+
+    // Ürün fiyatlarını al
+    const urunIds = kalemler.map((k: { urunId: number }) => k.urunId);
+    const urunler = await prisma.urun.findMany({
+      where: { id: { in: urunIds }, aktif: true },
+    });
+
+    type UrunType = (typeof urunler)[number];
+    const urunMap = new Map<number, UrunType>(urunler.map((u) => [u.id, u]));
+
+    // Tüm ürünlerin mevcut olduğunu kontrol et
+    for (const kalem of kalemler) {
+      if (!urunMap.has(kalem.urunId)) {
+        return NextResponse.json(
+          { hata: `Ürün bulunamadı: ${kalem.urunId}` },
+          { status: 400 }
+        );
+      }
+    }
+
+    // Transaction: sipariş oluştur + masa durumunu güncelle
+    const siparis = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const yeniSiparis = await tx.siparis.create({
+        data: {
+          masaId,
+          kullaniciId: kullanici.id,
+          kalemler: {
+            create: kalemler.map((k: { urunId: number; adet: number; not?: string }) => ({
+              urunId: k.urunId,
+              adet: k.adet,
+              not: k.not || null,
+              birimFiyat: urunMap.get(k.urunId)!.fiyat,
+            })),
+          },
+        },
+        include: {
+          kalemler: {
+            include: { urun: true },
+          },
+          kullanici: {
+            select: { id: true, ad: true, rol: true },
+          },
+          masa: true,
+        },
+      });
+
+      // Masa BOS ise → ACIK yap + sonAcilis güncelle
+      const masaUpdate: Record<string, unknown> = { durum: "ACIK" };
+      if (masa.durum === "BOS") {
+        masaUpdate.sonAcilis = new Date();
+      }
+
+      await tx.masa.update({
+        where: { id: masaId },
+        data: masaUpdate,
+      });
+
+      return yeniSiparis;
+    });
+
+    // Socket.io bildirimleri — room-scoped
+    const io = getIO();
+    if (io) {
+      io.to("room:kasa").emit("siparis:yeni", siparis);
+      io.emit("masa:guncelle", { masaId: siparis.masa.id, durum: "ACIK" });
+
+      // Mutfak yazdırma gereken kalemler
+      const mutfakKalemleri = siparis.kalemler.filter(
+        (k) => urunMap.get(k.urunId)?.mutfakYazdir
+      );
+      if (mutfakKalemleri.length > 0) {
+        io.to("room:printer").emit("mutfak:yazdir", {
+          masaNo: siparis.masa.no,
+          garsonAd: siparis.kullanici.ad,
+          kalemler: mutfakKalemleri.map((k) => ({
+            ad: k.urun.ad,
+            adet: k.adet,
+            not: k.not || undefined,
+          })),
+          tarih: siparis.createdAt.toISOString(),
+        });
+      }
+    }
+
+    return NextResponse.json(siparis, { status: 201 });
+  } catch (error) {
+    console.error("Sipariş oluşturulurken hata:", error);
+    return NextResponse.json(
+      { hata: "Sipariş oluşturulamadı" },
+      { status: 500 }
+    );
+  }
+}
