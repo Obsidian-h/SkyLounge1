@@ -22,52 +22,29 @@ export async function GET(
   try {
     const masa = await prisma.masa.findUnique({
       where: { id: masaId },
+      include: {
+        siparislar: {
+          where: { durum: { not: "IPTAL" } },
+          include: {
+            kalemler: { include: { urun: true } },
+            kullanici: { select: { id: true, ad: true, rol: true } },
+          },
+          orderBy: { createdAt: "desc" },
+        },
+        odemeler: {
+          orderBy: { createdAt: "desc" },
+        },
+      },
     });
 
     if (!masa) {
       return NextResponse.json({ hata: "Masa bulunamadı" }, { status: 404 });
     }
 
-    // Masa açıkken tüm siparişler (sadece IPTAL hariç, TESLIM dahil — hesap için lazım)
-    const siparislar = await prisma.siparis.findMany({
-      where: {
-        masaId,
-        durum: { not: "IPTAL" },
-        ...(masa.sonAcilis ? { createdAt: { gte: masa.sonAcilis } } : {}),
-      },
-      include: {
-        kalemler: {
-          include: { urun: true },
-        },
-        kullanici: {
-          select: { id: true, ad: true, rol: true },
-        },
-      },
-      orderBy: { createdAt: "desc" },
-    });
-
-    // Sadece bu oturumdaki ödemeler (sonAcilis'tan sonra)
-    const odemelerWhere: Record<string, unknown> = { masaId };
-    if (masa.sonAcilis) {
-      odemelerWhere.createdAt = { gte: masa.sonAcilis };
-    }
-
-    const odemeler = await prisma.odeme.findMany({
-      where: odemelerWhere,
-      orderBy: { createdAt: "desc" },
-    });
-
-    return NextResponse.json({
-      ...masa,
-      siparislar,
-      odemeler,
-    });
+    return NextResponse.json(masa);
   } catch (error) {
     console.error("Masa detayı alınırken hata:", error);
-    return NextResponse.json(
-      { hata: "Masa detayı alınamadı" },
-      { status: 500 }
-    );
+    return NextResponse.json({ hata: "Masa detayı alınamadı" }, { status: 500 });
   }
 }
 
@@ -94,23 +71,9 @@ export async function PATCH(
   }
 
   try {
-    const masa = await prisma.$transaction(async (tx) => {
-      const mevcutMasa = await tx.masa.findUnique({ where: { id: masaId } });
-      if (!mevcutMasa) {
-        throw new Error("Masa bulunamadı");
-      }
-
-      const updateData: Record<string, unknown> = { durum };
-
-      // BOS'tan ACIK'a geçişte sonAcilis güncelle
-      if (mevcutMasa.durum === "BOS" && durum === "ACIK") {
-        updateData.sonAcilis = new Date();
-      }
-
-      return tx.masa.update({
-        where: { id: masaId },
-        data: updateData,
-      });
+    const masa = await prisma.masa.update({
+      where: { id: masaId },
+      data: { durum },
     });
 
     const io = getIO();
@@ -121,9 +84,6 @@ export async function PATCH(
     return NextResponse.json(masa);
   } catch (error) {
     console.error("Masa güncellenirken hata:", error);
-    return NextResponse.json(
-      { hata: "Masa güncellenemedi" },
-      { status: 500 }
-    );
+    return NextResponse.json({ hata: "Masa güncellenemedi" }, { status: 500 });
   }
 }

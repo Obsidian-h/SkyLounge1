@@ -32,13 +32,37 @@ export async function POST(req: NextRequest) {
 
   try {
     const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      // Masayı al — sonAcilis'a ihtiyacımız var
       const masa = await tx.masa.findUnique({ where: { id: masaId } });
-      if (!masa) {
-        throw new Error("Masa bulunamadı");
+      if (!masa) throw new Error("Masa bulunamadı");
+      if (masa.durum === "BOS") throw new Error("Bu masa boş, ödeme alınamaz");
+
+      // Masadaki siparişler (basit: masaId'ye bağlı ne varsa)
+      const siparisler = await tx.siparis.findMany({
+        where: { masaId, durum: { not: "IPTAL" } },
+        include: { kalemler: true },
+      });
+
+      // Toplam hesap
+      let toplamTutar = new Decimal(0);
+      for (const s of siparisler) {
+        for (const k of s.kalemler) {
+          toplamTutar = toplamTutar.add(new Decimal(k.birimFiyat).mul(k.adet));
+        }
       }
-      if (masa.durum === "BOS") {
-        throw new Error("Bu masa şu anda boş, ödeme alınamaz");
+
+      // Mevcut ödemeler
+      const mevcutOdemeler = await tx.odeme.findMany({ where: { masaId } });
+      let oncekiOdenen = new Decimal(0);
+      for (const o of mevcutOdemeler) {
+        oncekiOdenen = oncekiOdenen.add(new Decimal(o.tutar));
+      }
+
+      // Fazla ödeme kontrolü
+      if (tip !== "IKRAM") {
+        const kalanTutar = toplamTutar.sub(oncekiOdenen);
+        if (new Decimal(odemeTutar).gt(kalanTutar)) {
+          throw new Error("Tutar kalan miktardan fazla olamaz");
+        }
       }
 
       // Ödeme oluştur
@@ -49,91 +73,32 @@ export async function POST(req: NextRequest) {
           tip,
           tutar: new Decimal(odemeTutar),
         },
-        include: {
-          masa: true,
-          kullanici: {
-            select: { id: true, ad: true, rol: true },
-          },
-        },
+        include: { masa: true },
       });
 
-      // Bu oturumdaki siparişleri al (IPTAL hariç)
-      const siparisWhere: Record<string, unknown> = {
-        masaId,
-        durum: { not: "IPTAL" },
-      };
-      if (masa.sonAcilis) {
-        siparisWhere.createdAt = { gte: masa.sonAcilis };
-      }
-
-      const aktivSiparisler = await tx.siparis.findMany({
-        where: siparisWhere,
-        include: {
-          kalemler: {
-            include: { urun: true },
-          },
-        },
-      });
-
-      // Toplam hesap tutarını hesapla
-      let toplamTutar = new Decimal(0);
-      for (const siparis of aktivSiparisler) {
-        for (const kalem of siparis.kalemler) {
-          toplamTutar = toplamTutar.add(
-            new Decimal(kalem.birimFiyat).mul(kalem.adet)
-          );
-        }
-      }
-
-      // Sadece bu oturumdaki ödemeleri al (sonAcilis'tan sonra)
-      const odemelerWhere: Record<string, unknown> = { masaId };
-      if (masa.sonAcilis) {
-        odemelerWhere.createdAt = { gte: masa.sonAcilis };
-      }
-
-      const oturumOdemeleri = await tx.odeme.findMany({
-        where: odemelerWhere,
-      });
-
-      let toplamOdenen = new Decimal(0);
-      for (const o of oturumOdemeleri) {
-        toplamOdenen = toplamOdenen.add(new Decimal(o.tutar));
-      }
-
-      // toplamOdenen, az önce oluşturulan ödemeyi de içeriyor
-      // Fazla ödeme kontrolü: toplam ödenen > toplam hesap ise hata
-      if (tip !== "IKRAM" && toplamOdenen.gt(toplamTutar)) {
-        throw new Error(`Fazla ödeme yapılamaz. Hesap: ${toplamTutar.toFixed(2)}, Ödenen: ${toplamOdenen.toFixed(2)}`);
-      }
-
-      // IKRAM → tam ödendi say | Normal → toplam karşılaştır
+      // Tam ödendi mi?
+      const toplamOdenen = oncekiOdenen.add(new Decimal(odemeTutar));
       const tamamenOdendi = tip === "IKRAM" || toplamOdenen.gte(toplamTutar);
 
       let guncelMasa = odeme.masa;
 
       if (tamamenOdendi) {
-        // Bu oturumdaki siparişleri TESLIM yap
-        const kapatWhere: Record<string, unknown> = {
-          masaId,
-          durum: { not: "IPTAL" },
-        };
-        if (masa.sonAcilis) {
-          kapatWhere.createdAt = { gte: masa.sonAcilis };
+        // Masayı kapat: siparişleri ve ödemeleri sil, masa BOS yap
+        // Önce SiparisKalem sil (FK), sonra Siparis, sonra Odeme
+        const siparisIds = siparisler.map((s) => s.id);
+        if (siparisIds.length > 0) {
+          await tx.siparisKalem.deleteMany({ where: { siparisId: { in: siparisIds } } });
+          await tx.siparis.deleteMany({ where: { id: { in: siparisIds } } });
         }
+        await tx.odeme.deleteMany({ where: { masaId } });
 
-        await tx.siparis.updateMany({
-          where: kapatWhere,
-          data: { durum: "TESLIM" },
-        });
-
-        // Masayı boşalt
         guncelMasa = await tx.masa.update({
           where: { id: masaId },
           data: { durum: "BOS" },
         });
       }
 
-      return { odeme, guncelMasa, aktivSiparisler, tamamenOdendi };
+      return { odeme, guncelMasa, tamamenOdendi };
     });
 
     const io = getIO();
@@ -147,13 +112,12 @@ export async function POST(req: NextRequest) {
         masaId: result.guncelMasa.id,
         durum: result.guncelMasa.durum,
       });
-
     }
 
-    return NextResponse.json(result.odeme, { status: 201 });
+    return NextResponse.json({ basarili: true, tamamenOdendi: result.tamamenOdendi }, { status: 201 });
   } catch (error) {
     const mesaj = error instanceof Error ? error.message : "Ödeme yapılamadı";
-    console.error("Ödeme yapılırken hata:", error);
+    console.error("Ödeme hatası:", error);
     return NextResponse.json({ hata: mesaj }, { status: 400 });
   }
 }

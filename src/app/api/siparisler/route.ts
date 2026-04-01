@@ -96,14 +96,10 @@ export async function POST(req: NextRequest) {
         throw new Error(`Masa bulunamadı: ${masaId}`);
       }
 
-      // Tek timestamp — sipariş ve sonAcilis aynı anı görecek
-      const simdi = new Date();
-
       const yeniSiparis = await tx.siparis.create({
         data: {
           masaId,
           kullaniciId: kullanici.id,
-          createdAt: simdi,
           kalemler: {
             create: kalemler.map((k: { urunId: number; adet: number; not?: string }) => ({
               urunId: k.urunId,
@@ -124,16 +120,13 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      // Masa BOS ise → ACIK yap + sonAcilis güncelle (aynı timestamp)
-      const masaUpdate: Record<string, unknown> = { durum: "ACIK" };
+      // Masa BOS ise ACIK yap
       if (masa.durum === "BOS") {
-        masaUpdate.sonAcilis = simdi;
+        await tx.masa.update({
+          where: { id: masaId },
+          data: { durum: "ACIK" },
+        });
       }
-
-      await tx.masa.update({
-        where: { id: masaId },
-        data: masaUpdate,
-      });
 
       return yeniSiparis;
     });
