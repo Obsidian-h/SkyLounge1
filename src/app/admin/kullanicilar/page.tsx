@@ -48,20 +48,15 @@ export default function KullanicilarPage() {
   }, [veriYukle]);
 
   const handleSil = async (k: Kullanici) => {
-    const yeniDurum = !k.aktif;
-    const mesaj = yeniDurum
-      ? `${k.ad} tekrar aktif yapilsin mi?`
-      : `${k.ad} pasife alinsin mi? (Giris yapamaz)`;
-    if (!confirm(mesaj)) return;
+    if (!confirm(`${k.ad} kalıcı olarak silinecek. Emin misiniz?`)) return;
 
     try {
       const res = await fetch(`/api/kullanicilar/${k.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ aktif: yeniDurum }),
+        method: "DELETE",
       });
-      if (!res.ok) throw new Error("Guncellenemedi");
-      toast(yeniDurum ? "Kullanici aktif edildi" : "Kullanici pasife alindi", "success");
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.hata || "Silinemedi");
+      toast("Kullanici silindi", "success");
       veriYukle();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Bir hata olustu", "error");
@@ -116,9 +111,6 @@ export default function KullanicilarPage() {
                 <th className="px-5 py-3 text-left font-medium text-gray-500">
                   Rol
                 </th>
-                <th className="px-5 py-3 text-left font-medium text-gray-500">
-                  Durum
-                </th>
                 <th className="px-5 py-3 text-right font-medium text-gray-500">
                   Islemler
                 </th>
@@ -141,11 +133,6 @@ export default function KullanicilarPage() {
                     </Badge>
                   </td>
                   <td className="px-5 py-3">
-                    <Badge variant={k.aktif ? "success" : "default"}>
-                      {k.aktif ? "Aktif" : "Pasif"}
-                    </Badge>
-                  </td>
-                  <td className="px-5 py-3">
                     <div className="flex justify-end gap-2">
                       <Button
                         variant="ghost"
@@ -155,11 +142,11 @@ export default function KullanicilarPage() {
                         Duzenle
                       </Button>
                       <Button
-                        variant={k.aktif ? "danger" : "ghost"}
+                        variant="danger"
                         size="sm"
                         onClick={() => handleSil(k)}
                       >
-                        {k.aktif ? "Pasife Al" : "Aktif Et"}
+                        Sil
                       </Button>
                     </div>
                   </td>

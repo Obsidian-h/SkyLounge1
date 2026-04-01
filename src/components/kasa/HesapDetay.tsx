@@ -155,22 +155,12 @@ export default function HesapDetay({
                     </ul>
                     {onDurumDegistir && (
                       <div className="mt-2 flex gap-2">
-                        {sonraki && (
-                          <button
-                            onClick={() => onDurumDegistir(siparis.id, sonraki)}
-                            className="flex-1 rounded-lg bg-gray-50 px-3 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100"
-                          >
-                            Hazır ✓
-                          </button>
-                        )}
-                        {siparis.durum !== "TESLIM" && (
-                          <button
-                            onClick={() => onDurumDegistir(siparis.id, "IPTAL" as SiparisDurum)}
-                            className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-100"
-                          >
-                            İptal
-                          </button>
-                        )}
+                        <button
+                          onClick={() => onDurumDegistir(siparis.id, "IPTAL" as SiparisDurum)}
+                          className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-100"
+                        >
+                          İptal
+                        </button>
                       </div>
                     )}
                   </div>
@@ -186,47 +176,45 @@ export default function HesapDetay({
             </h3>
 
             {grupluKalemler.length > 0 ? (
-              <div className="space-y-1.5">
-                {grupluKalemler.map((kalem) => (
-                  <div
-                    key={kalem.urunId}
-                    className="flex items-center justify-between text-sm"
-                  >
-                    <span className="text-gray-700">
-                      <span className="font-medium">{kalem.adet}x</span>{" "}
-                      {kalem.ad}
-                    </span>
-                    <span className="text-gray-600">
-                      {kalem.toplam.toFixed(2)} TL
-                    </span>
-                  </div>
-                ))}
-              </div>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b text-left text-xs text-gray-400">
+                    <th className="pb-2 font-medium">Ürün</th>
+                    <th className="pb-2 text-center font-medium">Adet</th>
+                    <th className="pb-2 text-right font-medium">Birim</th>
+                    <th className="pb-2 text-right font-medium">Tutar</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {grupluKalemler.map((kalem) => (
+                    <tr key={kalem.urunId} className="border-b border-gray-50">
+                      <td className="py-2 font-medium text-gray-900">{kalem.ad}</td>
+                      <td className="py-2 text-center text-gray-600">{kalem.adet}</td>
+                      <td className="py-2 text-right text-gray-500">{kalem.birimFiyat.toFixed(2)} ₺</td>
+                      <td className="py-2 text-right font-semibold text-gray-900">{kalem.toplam.toFixed(2)} ₺</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             ) : (
               <p className="text-sm text-gray-400">Kalem yok</p>
             )}
 
             {/* Totals */}
-            <div className="mt-4 space-y-1.5 border-t pt-3">
+            <div className="mt-3 space-y-2 border-t-2 border-gray-200 pt-3">
               <div className="flex items-center justify-between text-sm">
-                <span className="text-gray-600">Toplam</span>
-                <span className="font-semibold text-gray-900">
-                  {genelToplam.toFixed(2)} TL
-                </span>
+                <span className="text-gray-500">Ara Toplam</span>
+                <span className="font-medium text-gray-700">{genelToplam.toFixed(2)} ₺</span>
               </div>
               {odenenToplam > 0 && (
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-gray-600">Odenen</span>
-                  <span className="font-medium text-emerald-600">
-                    -{odenenToplam.toFixed(2)} TL
-                  </span>
+                  <span className="text-gray-500">Ödenen</span>
+                  <span className="font-medium text-emerald-600">-{odenenToplam.toFixed(2)} ₺</span>
                 </div>
               )}
-              <div className="flex items-center justify-between text-base">
-                <span className="font-semibold text-gray-900">Kalan</span>
-                <span className="font-bold text-amber-600">
-                  {kalanTutar.toFixed(2)} TL
-                </span>
+              <div className="flex items-center justify-between rounded-lg bg-amber-50 px-3 py-2">
+                <span className="text-base font-bold text-gray-900">TOPLAM</span>
+                <span className="text-xl font-black text-amber-600">{kalanTutar.toFixed(2)} ₺</span>
               </div>
             </div>
           </div>

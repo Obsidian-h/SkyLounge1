@@ -7,7 +7,7 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const kullanici = await yetkiKontrol(["ADMIN"]);
+  const kullanici = await yetkiKontrol(["ADMIN", "KASA"]);
   if (!kullanici) {
     return NextResponse.json({ hata: "Yetkisiz erişim" }, { status: 401 });
   }
@@ -27,6 +27,7 @@ export async function PATCH(
   if (mutfakYazdir !== undefined) data.mutfakYazdir = mutfakYazdir;
   if (aktif !== undefined) data.aktif = aktif;
   if (sira !== undefined) data.sira = sira;
+  if ("stok" in body) data.stok = body.stok;
 
   try {
     const urun = await prisma.urun.update({
@@ -49,7 +50,7 @@ export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const kullanici = await yetkiKontrol(["ADMIN"]);
+  const kullanici = await yetkiKontrol(["ADMIN", "KASA"]);
   if (!kullanici) {
     return NextResponse.json({ hata: "Yetkisiz erişim" }, { status: 401 });
   }

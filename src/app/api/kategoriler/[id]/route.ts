@@ -7,7 +7,7 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const kullanici = await yetkiKontrol(["ADMIN"]);
+  const kullanici = await yetkiKontrol(["ADMIN", "KASA"]);
   if (!kullanici) {
     return NextResponse.json({ hata: "Yetkisiz erişim" }, { status: 401 });
   }
@@ -45,7 +45,7 @@ export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const kullanici = await yetkiKontrol(["ADMIN"]);
+  const kullanici = await yetkiKontrol(["ADMIN", "KASA"]);
   if (!kullanici) {
     return NextResponse.json({ hata: "Yetkisiz erişim" }, { status: 401 });
   }

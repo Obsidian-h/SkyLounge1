@@ -87,3 +87,31 @@ export async function PATCH(
     return NextResponse.json({ hata: "Masa güncellenemedi" }, { status: 500 });
   }
 }
+
+export async function DELETE(
+  _req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const kullanici = await yetkiKontrol(["ADMIN"]);
+  if (!kullanici) return NextResponse.json({ hata: "Yetkisiz" }, { status: 401 });
+
+  const { id } = await params;
+  const masaId = parseIntSafe(id);
+  if (masaId === null) return NextResponse.json({ hata: "Geçersiz ID" }, { status: 400 });
+
+  try {
+    const masa = await prisma.masa.findUnique({ where: { id: masaId }, include: { siparislar: { where: { durum: { not: "IPTAL" } } } } });
+    if (!masa) return NextResponse.json({ hata: "Masa bulunamadı" }, { status: 404 });
+    if (masa.siparislar.length > 0) return NextResponse.json({ hata: "Dolu masa silinemez" }, { status: 400 });
+
+    await prisma.odeme.deleteMany({ where: { masaId } });
+    await prisma.masa.delete({ where: { id: masaId } });
+
+    const io = getIO();
+    if (io) io.emit("masa:guncelle", { masaId, durum: "BOS" });
+    return NextResponse.json({ basarili: true });
+  } catch (error) {
+    console.error("Masa silinirken hata:", error);
+    return NextResponse.json({ hata: "Masa silinemedi" }, { status: 500 });
+  }
+}

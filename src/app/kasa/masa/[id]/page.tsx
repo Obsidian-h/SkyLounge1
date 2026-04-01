@@ -26,9 +26,8 @@ export default function KasaMasaPage() {
       if (res.ok) {
         const data = await res.json();
         // Masa kapandıysa (ödeme sonrası BOS) → kasa'ya dön
-        if (data.durum === "BOS") {
-          toast("Masa kapatıldı", "success");
-          router.push("/kasa");
+        if (data.durum === "BOS" && data.siparislar?.length === 0) {
+          router.push(`/garson/masa/${masaId}`);
           return;
         }
         setMasaDetay(data);
@@ -121,14 +120,22 @@ export default function KasaMasaPage() {
         <h2 className="text-lg font-semibold text-gray-900">
           Masa {masaDetay.no} - Hesap
         </h2>
-        {masaDetay.siparislar.length > 0 && (
+        <div className="ml-auto flex gap-2">
           <button
-            onClick={() => setTransferModalAcik(true)}
-            className="ml-auto rounded-lg px-3 py-1.5 text-sm font-medium text-amber-600 hover:bg-amber-50"
+            onClick={() => router.push(`/garson/masa/${masaId}`)}
+            className="rounded-lg bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-600 hover:bg-emerald-100"
           >
-            Masa Taşı
+            + Sipariş Ekle
           </button>
-        )}
+          {masaDetay.siparislar.length > 0 && (
+            <button
+              onClick={() => setTransferModalAcik(true)}
+              className="rounded-lg px-3 py-1.5 text-sm font-medium text-amber-600 hover:bg-amber-50"
+            >
+              Masa Taşı
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Hesap detay */}

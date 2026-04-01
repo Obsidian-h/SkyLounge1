@@ -35,6 +35,7 @@ export default function GarsonMasaPage() {
   const [yukleniyor, setYukleniyor] = useState(true);
   const [gonderiyor, setGonderiyor] = useState(false);
   const [masaNo, setMasaNo] = useState<number>(0);
+  const [mevcutSiparisler, setMevcutSiparisler] = useState<{id:number;durum:string;kalemler:{adet:number;birimFiyat:number;urun:{ad:string}}[]}[]>([]);
 
   // Not modal
   const [notModal, setNotModal] = useState<{
@@ -51,6 +52,7 @@ export default function GarsonMasaPage() {
       setKategoriler(katData);
       setUrunler(urunData);
       setMasaNo(masaData.no);
+      if (masaData.siparislar) setMevcutSiparisler(masaData.siparislar);
       if (katData.length > 0) setSeciliKategori(katData[0].id);
       setYukleniyor(false);
     });
@@ -158,7 +160,7 @@ export default function GarsonMasaPage() {
         </div>
       </div>
 
-      {/* Kategori + Ürün + Sepet */}
+      {/* Kategori + Ürün + Sipariş Paneli */}
       <div className="flex flex-col gap-4 sm:flex-row">
         {/* Sol: Kategori + Ürünler */}
         <div className="flex-1 space-y-3">
@@ -174,20 +176,74 @@ export default function GarsonMasaPage() {
           />
         </div>
 
-        {/* Sag: Sepet */}
-        <div className="w-full rounded-xl bg-white p-4 shadow-sm ring-1 ring-gray-100 sm:w-72">
-          <h3 className="mb-3 text-sm font-semibold text-gray-900">
-            Sipariş ({sepet.reduce((t, s) => t + s.adet, 0)})
-          </h3>
-          <SiparisOzet
-            sepet={sepet}
-            onAdetDegistir={adetDegistir}
-            onNotEkle={(urunId) =>
-              setNotModal({ acik: true, urunId })
-            }
-            onGonder={siparisGonder}
-            loading={gonderiyor}
-          />
+        {/* Sag: Mevcut + Yeni Sipariş Paneli */}
+        <div className="w-full sm:w-80 flex flex-col rounded-xl bg-white shadow-sm ring-1 ring-gray-100 overflow-hidden">
+          {/* Header */}
+          <div className="flex items-center justify-between bg-gray-900 px-4 py-3">
+            <h3 className="text-sm font-semibold text-white">Sipariş</h3>
+            <span className="rounded-full bg-amber-500 px-3 py-0.5 text-xs font-bold text-white">Masa {masaNo}</span>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-3 space-y-1">
+            {/* Mevcut siparişler */}
+            {mevcutSiparisler.length > 0 && (
+              <>
+                <p className="text-[10px] font-semibold uppercase text-gray-400 mb-1">Mevcut</p>
+                {mevcutSiparisler.flatMap(s => s.kalemler.map(k => (
+                  <div key={`m-${s.id}-${k.urun.ad}`} className="flex items-center justify-between py-1.5 border-b border-gray-50 text-sm">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-gray-400 w-6 text-center">{k.adet}x</span>
+                      <span className="text-gray-600">{k.urun.ad}</span>
+                    </div>
+                    <span className="text-gray-400 text-xs">{(Number(k.birimFiyat || 0) * k.adet).toFixed(0)} ₺</span>
+                  </div>
+                )))}
+                {sepet.length > 0 && <div className="border-t border-dashed border-gray-200 my-2" />}
+              </>
+            )}
+
+            {/* Yeni eklenenler */}
+            {sepet.length > 0 && (
+              <>
+                {mevcutSiparisler.length > 0 && <p className="text-[10px] font-semibold uppercase text-amber-500 mb-1">Yeni</p>}
+                <SiparisOzet
+                  sepet={sepet}
+                  onAdetDegistir={adetDegistir}
+                  onNotEkle={(urunId) => setNotModal({ acik: true, urunId })}
+                  onGonder={siparisGonder}
+                  loading={gonderiyor}
+                />
+              </>
+            )}
+
+            {mevcutSiparisler.length === 0 && sepet.length === 0 && (
+              <div className="flex items-center justify-center py-8 text-sm text-gray-400">Menüden ürün seçin</div>
+            )}
+          </div>
+
+          {/* Alt toplam */}
+          {(mevcutSiparisler.length > 0 || sepet.length > 0) && (
+            <div className="border-t px-4 py-3 space-y-1">
+              {mevcutSiparisler.length > 0 && (
+                <div className="flex justify-between text-xs text-gray-400">
+                  <span>Mevcut</span>
+                  <span>{mevcutSiparisler.reduce((t, s) => t + s.kalemler.reduce((a: number, k: {adet: number; birimFiyat: number; urun: {ad: string}}) => a + (Number(k.birimFiyat || 0) * k.adet), 0), 0).toFixed(0)} ₺</span>
+                </div>
+              )}
+              {sepet.length > 0 && (
+                <div className="flex justify-between text-xs text-amber-600">
+                  <span>Yeni</span>
+                  <span>{sepet.reduce((t, s) => t + s.fiyat * s.adet, 0).toFixed(0)} ₺</span>
+                </div>
+              )}
+              <div className="flex justify-between text-base font-bold pt-1 border-t">
+                <span>TOPLAM</span>
+                <span className="text-amber-600">
+                  {(mevcutSiparisler.reduce((t, s) => t + s.kalemler.reduce((a: number, k: {adet: number; birimFiyat: number; urun: {ad: string}}) => a + (Number(k.birimFiyat || 0) * k.adet), 0), 0) + sepet.reduce((t, s) => t + s.fiyat * s.adet, 0)).toFixed(0)} ₺
+                </span>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

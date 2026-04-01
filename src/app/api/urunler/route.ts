@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const kullanici = await yetkiKontrol(["ADMIN"]);
+  const kullanici = await yetkiKontrol(["ADMIN", "KASA"]);
   if (!kullanici) {
     return NextResponse.json({ hata: "Yetkisiz erişim" }, { status: 401 });
   }

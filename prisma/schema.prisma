@@ -62,6 +62,7 @@ model Urun {
   mutfakYazdir Boolean @default(true)
   aktif        Boolean @default(true)
   sira         Int     @default(0)
+  stok         Int?
 
   kategori      Kategori       @relation(fields: [kategoriId], references: [id])
   siparisKalem  SiparisKalem[]
@@ -70,6 +71,8 @@ model Urun {
 model Masa {
   id        Int       @id @default(autoincrement())
   no        Int       @unique
+  ad        String?
+  alan      String    @default("Genel")
   durum     MasaDurum @default(BOS)
   sonAcilis DateTime?
 
@@ -111,4 +114,19 @@ model Odeme {
 
   masa      Masa      @relation(fields: [masaId], references: [id])
   kullanici Kullanici @relation(fields: [kullaniciId], references: [id])
+}
+
+model Ayar {
+  id    Int    @id @default(autoincrement())
+  anahtar String @unique
+  deger   String
+}
+
+model Gider {
+  id          Int      @id @default(autoincrement())
+  aciklama    String
+  tutar       Decimal  @db.Decimal(10, 2)
+  kategori    String   @default("Diger")
+  tarih       DateTime @default(now())
+  createdAt   DateTime @default(now())
 }

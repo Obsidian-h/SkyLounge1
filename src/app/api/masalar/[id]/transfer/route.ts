@@ -40,11 +40,8 @@ export async function POST(
 
       if (guncellenen.count === 0) throw new Error("Taşınacak sipariş yok");
 
-      // Ödemeleri taşı
-      await tx.odeme.updateMany({
-        where: { masaId: kaynakMasaId },
-        data: { masaId: hedefMasaId },
-      });
+      // Önceki ödemeler kaynak masada kalır (zaten alınmış para)
+      // Taşınmaz - böylece hedef masada sadece kalan borç görünür
 
       // Kaynak → BOS, Hedef → ACIK
       await tx.masa.update({ where: { id: kaynakMasaId }, data: { durum: "BOS" } });

@@ -63,7 +63,12 @@ export async function GET(req: NextRequest) {
       IKRAM: new Decimal(0),
     };
 
+    // İkram sayısını ayrıca hesapla
+    let ikramSayisi = 0;
     for (const odeme of odemeler) {
+      if (odeme.tip === "IKRAM") {
+        ikramSayisi++;
+      }
       odemeTipleri[odeme.tip] = odemeTipleri[odeme.tip].add(
         new Decimal(odeme.tutar)
       );
@@ -103,6 +108,7 @@ export async function GET(req: NextRequest) {
         KART: odemeTipleri.KART.toNumber(),
         IKRAM: odemeTipleri.IKRAM.toNumber(),
       },
+      ikramSayisi,
       masaBazli,
     });
   } catch (error) {
