@@ -20,14 +20,18 @@ export async function GET(_req: NextRequest) {
       },
     });
 
-    // Masa durumunu otomatik düzelt: sipariş yoksa BOS yap
-    for (const masa of masalar) {
-      if (masa.durum !== "BOS" && masa.siparislar.length === 0) {
-        await prisma.masa.update({
-          where: { id: masa.id },
-          data: { durum: "BOS" },
-        });
-        masa.durum = "BOS";
+    // Masa durumunu otomatik düzelt: sipariş yoksa BOS yap (tek sorgu)
+    const bozukMasaIds = masalar
+      .filter((m) => m.durum !== "BOS" && m.siparislar.length === 0)
+      .map((m) => m.id);
+
+    if (bozukMasaIds.length > 0) {
+      await prisma.masa.updateMany({
+        where: { id: { in: bozukMasaIds } },
+        data: { durum: "BOS" },
+      });
+      for (const masa of masalar) {
+        if (bozukMasaIds.includes(masa.id)) masa.durum = "BOS";
       }
     }
 
