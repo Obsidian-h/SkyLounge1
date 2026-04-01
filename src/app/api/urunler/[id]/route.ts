@@ -27,7 +27,7 @@ export async function PATCH(
   if (mutfakYazdir !== undefined) data.mutfakYazdir = mutfakYazdir;
   if (aktif !== undefined) data.aktif = aktif;
   if (sira !== undefined) data.sira = sira;
-  if ("stok" in body) data.stok = body.stok;
+
 
   try {
     const urun = await prisma.urun.update({

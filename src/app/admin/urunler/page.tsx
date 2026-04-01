@@ -11,7 +11,7 @@ import KategoriForm from "@/components/admin/KategoriForm";
 
 interface Urun {
   id: number; ad: string; fiyat: number; kategoriId: number;
-  mutfakYazdir: boolean; aktif: boolean; sira: number; stok: number | null;
+  mutfakYazdir: boolean; aktif: boolean; sira: number;
   kategori: { id: number; ad: string };
 }
 interface Kategori { id: number; ad: string; sira: number; aktif: boolean; _count: { urunler: number }; }
@@ -26,9 +26,7 @@ export default function MenuPage() {
   const [duzenlenecekUrun, setDuzenlenecekUrun] = useState<Urun | undefined>();
   const [katModalAcik, setKatModalAcik] = useState(false);
   const [duzenlenecekKat, setDuzenlenecekKat] = useState<Kategori | undefined>();
-  const [stokModal, setStokModal] = useState<Urun | null>(null);
-  const [stokTip, setStokTip] = useState<"unlimited" | "tracked">("unlimited");
-  const [stokAdet, setStokAdet] = useState(0);
+
 
   const veriYukle = useCallback(async () => {
     try {
@@ -56,18 +54,6 @@ export default function MenuPage() {
     catch { toast("Silinemedi", "error"); }
   };
 
-  const stokKaydet = async () => {
-    if (!stokModal) return;
-    const yeniStok = stokTip === "unlimited" ? null : stokAdet;
-    try {
-      const res = await fetch(`/api/urunler/${stokModal.id}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stok: yeniStok }),
-      });
-      if (!res.ok) throw new Error();
-      toast("Stok güncellendi", "success"); setStokModal(null); veriYukle();
-    } catch { toast("Güncellenemedi", "error"); }
-  };
 
   const filtrelenmis = seciliKat ? urunler.filter(u => u.kategoriId === seciliKat) : urunler;
   const seciliKatAd = kategoriler.find(k => k.id === seciliKat)?.ad || "";
@@ -120,33 +106,25 @@ export default function MenuPage() {
                   <tr className="border-b bg-gray-50">
                     <th className="px-4 py-2.5 text-left font-medium text-gray-500">Ürün</th>
                     <th className="px-4 py-2.5 text-left font-medium text-gray-500">Fiyat</th>
-                    <th className="px-4 py-2.5 text-left font-medium text-gray-500">Stok</th>
+
                     <th className="px-4 py-2.5 text-left font-medium text-gray-500">Mutfak</th>
                     <th className="px-4 py-2.5 text-right font-medium text-gray-500">İşlem</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filtrelenmis.map((u, i) => {
-                    const hasStok = u.stok !== null && u.stok !== undefined;
-                    const sv = u.stok ?? -1;
-                    const stokLabel = !hasStok ? "Sınırsız" : sv === 0 ? "Tükendi" : sv <= 5 ? `Az: ${sv}` : `${sv}`;
-                    const stokCls = !hasStok ? "text-gray-400" : sv === 0 ? "text-red-600 bg-red-50" : sv <= 5 ? "text-amber-600 bg-amber-50" : "text-emerald-600 bg-emerald-50";
-                    return (
-                      <tr key={u.id} className={`border-b last:border-b-0 ${i % 2 === 1 ? "bg-gray-50/50" : ""}`}>
-                        <td className="px-4 py-2.5 font-medium text-gray-900">{u.ad}</td>
-                        <td className="px-4 py-2.5 text-gray-700">{Number(u.fiyat).toFixed(2)} ₺</td>
-                        <td className="px-4 py-2.5"><span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${stokCls}`}>{stokLabel}</span></td>
-                        <td className="px-4 py-2.5"><Badge variant={u.mutfakYazdir ? "success" : "default"}>{u.mutfakYazdir ? "Evet" : "Hayır"}</Badge></td>
-                        <td className="px-4 py-2.5">
-                          <div className="flex justify-end gap-1">
-                            <button onClick={() => { setStokModal(u); setStokTip(u.stok !== null && u.stok !== undefined ? "tracked" : "unlimited"); setStokAdet(u.stok || 0); }} className="rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-700 hover:bg-amber-100">Stok</button>
-                            <Button variant="ghost" size="sm" onClick={() => { setDuzenlenecekUrun(u); setUrunModalAcik(true); }}>Düzenle</Button>
-                            <Button variant="danger" size="sm" onClick={() => handleUrunSil(u.id)}>Sil</Button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {filtrelenmis.map((u, i) => (
+                    <tr key={u.id} className={`border-b last:border-b-0 ${i % 2 === 1 ? "bg-gray-50/50" : ""}`}>
+                      <td className="px-4 py-2.5 font-medium text-gray-900">{u.ad}</td>
+                      <td className="px-4 py-2.5 text-gray-700">{Number(u.fiyat).toFixed(2)} ₺</td>
+                      <td className="px-4 py-2.5"><Badge variant={u.mutfakYazdir ? "success" : "default"}>{u.mutfakYazdir ? "Evet" : "Hayır"}</Badge></td>
+                      <td className="px-4 py-2.5">
+                        <div className="flex justify-end gap-1">
+                          <Button variant="ghost" size="sm" onClick={() => { setDuzenlenecekUrun(u); setUrunModalAcik(true); }}>Düzenle</Button>
+                          <Button variant="danger" size="sm" onClick={() => handleUrunSil(u.id)}>Sil</Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
                   {filtrelenmis.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400">Ürün yok</td></tr>}
                 </tbody>
               </table>
@@ -165,26 +143,7 @@ export default function MenuPage() {
         <KategoriForm kategori={duzenlenecekKat} onKaydet={() => { setKatModalAcik(false); setDuzenlenecekKat(undefined); veriYukle(); }} />
       </Modal>
 
-      {/* Stok Modal */}
-      <Modal acik={!!stokModal} kapat={() => setStokModal(null)} baslik={`Stok - ${stokModal?.ad || ""}`}>
-        <div className="space-y-3">
-          <p className="text-sm text-gray-500">Mevcut: <strong>{stokModal?.stok !== null && stokModal?.stok !== undefined ? stokModal.stok : "Sınırsız"}</strong></p>
-          <div>
-            <label className="text-xs font-medium text-gray-500">Stok Tipi</label>
-            <select value={stokTip} onChange={e => setStokTip(e.target.value as "unlimited" | "tracked")} className="mt-1 w-full rounded-lg border px-3 py-2 text-sm">
-              <option value="unlimited">Sınırsız (kahve gibi)</option>
-              <option value="tracked">Sayılı (şişe/paket)</option>
-            </select>
-          </div>
-          {stokTip === "tracked" && (
-            <div>
-              <label className="text-xs font-medium text-gray-500">Adet</label>
-              <input type="number" value={stokAdet} onChange={e => setStokAdet(Number(e.target.value))} min={0} className="mt-1 w-full rounded-lg border px-3 py-2 text-sm" />
-            </div>
-          )}
-          <Button onClick={stokKaydet} className="w-full">Güncelle</Button>
-        </div>
-      </Modal>
+
     </div>
   );
 }

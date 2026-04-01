@@ -2,12 +2,10 @@
 
 import { useEffect, useState, useCallback } from "react";
 import Spinner from "@/components/ui/Spinner";
-import Badge from "@/components/ui/Badge";
 import { toast } from "@/components/ui/Toast";
 
 interface Urun {
   id: number; ad: string; fiyat: number; kategoriId: number;
-  mutfakYazdir: boolean; stok: number | null;
   kategori: { id: number; ad: string };
 }
 interface Kategori { id: number; ad: string; _count: { urunler: number }; }
@@ -41,7 +39,6 @@ export default function GarsonMenuPage() {
       <h2 className="text-lg font-semibold text-gray-900">Menü</h2>
 
       <div className="flex gap-4">
-        {/* Kategoriler */}
         <div className="w-48 shrink-0 space-y-1">
           {kategoriler.map(k => (
             <button key={k.id} onClick={() => setSeciliKat(k.id)}
@@ -51,7 +48,6 @@ export default function GarsonMenuPage() {
           ))}
         </div>
 
-        {/* Ürünler */}
         <div className="flex-1">
           <div className="rounded-xl border bg-white">
             <table className="w-full text-sm">
@@ -59,24 +55,16 @@ export default function GarsonMenuPage() {
                 <tr className="border-b bg-gray-50">
                   <th className="px-4 py-2.5 text-left font-medium text-gray-500">Ürün</th>
                   <th className="px-4 py-2.5 text-left font-medium text-gray-500">Fiyat</th>
-                  <th className="px-4 py-2.5 text-left font-medium text-gray-500">Stok</th>
                 </tr>
               </thead>
               <tbody>
-                {filtrelenmis.map((u, i) => {
-                  const hasStok = u.stok !== null && u.stok !== undefined;
-                  const sv = u.stok ?? -1;
-                  const stokLabel = !hasStok ? "Sınırsız" : sv === 0 ? "Tükendi" : sv <= 5 ? `Az: ${sv}` : `${sv}`;
-                  const stokCls = !hasStok ? "text-gray-400" : sv === 0 ? "text-red-600 bg-red-50" : sv <= 5 ? "text-amber-600 bg-amber-50" : "text-emerald-600 bg-emerald-50";
-                  return (
-                    <tr key={u.id} className={`border-b last:border-b-0 ${i % 2 === 1 ? "bg-gray-50/50" : ""}`}>
-                      <td className="px-4 py-2.5 font-medium text-gray-900">{u.ad}</td>
-                      <td className="px-4 py-2.5 text-gray-700">{Number(u.fiyat).toFixed(2)} ₺</td>
-                      <td className="px-4 py-2.5"><span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${stokCls}`}>{stokLabel}</span></td>
-                    </tr>
-                  );
-                })}
-                {filtrelenmis.length === 0 && <tr><td colSpan={3} className="px-4 py-8 text-center text-gray-400">Ürün yok</td></tr>}
+                {filtrelenmis.map((u, i) => (
+                  <tr key={u.id} className={`border-b last:border-b-0 ${i % 2 === 1 ? "bg-gray-50/50" : ""}`}>
+                    <td className="px-4 py-2.5 font-medium text-gray-900">{u.ad}</td>
+                    <td className="px-4 py-2.5 text-gray-700">{Number(u.fiyat).toFixed(2)} ₺</td>
+                  </tr>
+                ))}
+                {filtrelenmis.length === 0 && <tr><td colSpan={2} className="px-4 py-8 text-center text-gray-400">Ürün yok</td></tr>}
               </tbody>
             </table>
           </div>

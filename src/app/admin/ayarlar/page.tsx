@@ -10,9 +10,6 @@ import KullaniciForm from "@/components/admin/KullaniciForm";
 
 interface Kullanici { id: number; ad: string; rol: string; aktif: boolean; }
 interface Masa { id: number; no: number; ad: string | null; alan: string; durum: string; }
-interface StokKural { type: string; name: string; threshold: number; }
-interface KatItem { id: number; ad: string; }
-interface UrunItem { id: number; ad: string; }
 
 const rolBadge: Record<string, "info" | "warning" | "danger"> = { GARSON: "info", KASA: "warning", ADMIN: "danger" };
 
@@ -38,13 +35,6 @@ export default function AyarlarPage() {
   const [logoColor, setLogoColor] = useState("#d4a373");
   const [logoBg, setLogoBg] = useState("#1b4332");
 
-  // Stok kuralları
-  const [stokKurallar, setStokKurallar] = useState<StokKural[]>([]);
-  const [stokKuralModal, setStokKuralModal] = useState<"item" | "category" | null>(null);
-  const [kuralSec, setKuralSec] = useState("");
-  const [kuralEsik, setKuralEsik] = useState("5");
-  const [katList, setKatList] = useState<KatItem[]>([]);
-  const [urunList, setUrunList] = useState<UrunItem[]>([]);
 
   // Masa form
   const [yeniMasaNo, setYeniMasaNo] = useState("");
@@ -53,9 +43,8 @@ export default function AyarlarPage() {
 
   const yukle = useCallback(async () => {
     try {
-      const [ayarRes, kulRes, masaRes, katRes, urunRes] = await Promise.all([
+      const [ayarRes, kulRes, masaRes] = await Promise.all([
         fetch("/api/ayarlar"), fetch("/api/kullanicilar"), fetch("/api/masalar"),
-        fetch("/api/kategoriler"), fetch("/api/urunler"),
       ]);
       const ayarData = await ayarRes.json();
       setAyarlar(ayarData);
@@ -65,9 +54,6 @@ export default function AyarlarPage() {
       setLogoBg(ayarData.logoBg || "#1b4332");
       setKullanicilar(await kulRes.json());
       setMasalar(await masaRes.json());
-      if (katRes.ok) setKatList(await katRes.json());
-      if (urunRes.ok) setUrunList(await urunRes.json());
-      try { setStokKurallar(JSON.parse(ayarData.stokKurallar || "[]")); } catch { setStokKurallar([]); }
     } catch (err) {
       toast(err instanceof Error ? err.message : "Hata", "error");
     } finally { setYukleniyor(false); }
@@ -220,30 +206,7 @@ export default function AyarlarPage() {
         </div>
       </div>
 
-      {/* Stok Takip Ayarları */}
-      <div className="rounded-xl border bg-white p-4 space-y-3">
-        <h3 className="font-semibold text-gray-900">Stok Uyarı Ayarları</h3>
-        <div className="flex items-center justify-between py-2 border-b">
-          <div><div className="text-sm font-medium text-gray-700">Genel Eşik</div><div className="text-xs text-gray-400">Tüm ürünler için varsayılan</div></div>
-          <input type="number" defaultValue={ayarlar.stokEsik || "5"} min={0} className="w-16 rounded-lg border px-2 py-1.5 text-center text-sm font-bold" onBlur={e => fetch("/api/ayarlar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stokEsik: e.target.value }) })} />
-        </div>
-        <div className="text-xs font-semibold text-gray-500 pt-1">Özel Kurallar:</div>
-        {stokKurallar.length > 0 ? stokKurallar.map((r, i) => (
-          <div key={i} className="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2 text-sm">
-            <span className="font-medium">{r.type === "item" ? "Ürün" : "Kategori"}: {r.name}</span>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-amber-600">{r.threshold} altı</span>
-              <button onClick={() => { const yeni = stokKurallar.filter((_, j) => j !== i); setStokKurallar(yeni); fetch("/api/ayarlar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stokKurallar: JSON.stringify(yeni) }) }); }} className="rounded p-1 text-red-400 hover:bg-red-100">
-                <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
-              </button>
-            </div>
-          </div>
-        )) : <p className="text-xs text-gray-400">Henüz özel kural yok</p>}
-        <div className="flex gap-2 pt-1">
-          <button onClick={() => { setStokKuralModal("item"); setKuralSec(urunList[0]?.ad || ""); setKuralEsik("5"); }} className="flex-1 rounded-lg border-2 border-dashed border-amber-300 py-2 text-xs font-medium text-amber-500 hover:bg-amber-50">+ Ürün Kuralı</button>
-          <button onClick={() => { setStokKuralModal("category"); setKuralSec(katList[0]?.ad || ""); setKuralEsik("10"); }} className="flex-1 rounded-lg border-2 border-dashed border-blue-300 py-2 text-xs font-medium text-blue-500 hover:bg-blue-50">+ Kategori Kuralı</button>
-        </div>
-      </div>
+
 
       {/* Kullanıcı Modal */}
       <Modal acik={kullaniciModal} kapat={() => { setKullaniciModal(false); setDuzenlenecekKullanici(undefined); }} baslik={duzenlenecekKullanici ? "Kullanıcı Düzenle" : "Yeni Kullanıcı"}>
@@ -264,32 +227,7 @@ export default function AyarlarPage() {
         </div>
       </Modal>
 
-      {/* Stok Kural Modal */}
-      <Modal acik={!!stokKuralModal} kapat={() => setStokKuralModal(null)} baslik={stokKuralModal === "item" ? "Ürün Kuralı Ekle" : "Kategori Kuralı Ekle"}>
-        <div className="space-y-3">
-          <div>
-            <label className="text-xs font-medium text-gray-500">{stokKuralModal === "item" ? "Ürün" : "Kategori"}</label>
-            <select value={kuralSec} onChange={e => setKuralSec(e.target.value)} className="mt-1 w-full rounded-lg border px-3 py-2 text-sm">
-              {stokKuralModal === "item"
-                ? urunList.map(u => <option key={u.id} value={u.ad}>{u.ad}</option>)
-                : katList.map(k => <option key={k.id} value={k.ad}>{k.ad}</option>)
-              }
-            </select>
-          </div>
-          <div>
-            <label className="text-xs font-medium text-gray-500">Eşik (altında uyarı)</label>
-            <input type="number" value={kuralEsik} onChange={e => setKuralEsik(e.target.value)} min={0} className="mt-1 w-full rounded-lg border px-3 py-2 text-sm" />
-          </div>
-          <Button onClick={() => {
-            if (!kuralSec) return;
-            const yeni = [...stokKurallar.filter(r => !(r.type === stokKuralModal && r.name === kuralSec)), { type: stokKuralModal!, name: kuralSec, threshold: Number(kuralEsik) || 5 }];
-            setStokKurallar(yeni);
-            fetch("/api/ayarlar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stokKurallar: JSON.stringify(yeni) }) });
-            setStokKuralModal(null);
-            toast("Kural eklendi", "success");
-          }} className="w-full">Ekle</Button>
-        </div>
-      </Modal>
+
     </div>
   );
 }
