@@ -1,0 +1,30 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, nixlab]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Deploy
+        run: |
+          cd ~/SkyLine
+
+          # Sync files from runner workspace
+          rsync -a --delete \
+            --exclude '.git' \
+            --exclude 'node_modules' \
+            --exclude '.next' \
+            --exclude '.env.local' \
+            $GITHUB_WORKSPACE/ ./
+
+          # Build & restart
+          docker compose build app
+          docker compose up -d app
+
+          echo "✅ Deployed to https://skylounge.nixlab.ai"
