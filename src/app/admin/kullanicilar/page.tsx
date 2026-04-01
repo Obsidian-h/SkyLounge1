@@ -47,13 +47,21 @@ export default function KullanicilarPage() {
     veriYukle();
   }, [veriYukle]);
 
-  const handleSil = async (id: number) => {
-    if (!confirm("Bu kullaniciyi silmek istediginize emin misiniz?")) return;
+  const handleSil = async (k: Kullanici) => {
+    const yeniDurum = !k.aktif;
+    const mesaj = yeniDurum
+      ? `${k.ad} tekrar aktif yapilsin mi?`
+      : `${k.ad} pasife alinsin mi? (Giris yapamaz)`;
+    if (!confirm(mesaj)) return;
 
     try {
-      const res = await fetch(`/api/kullanicilar/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Silinemedi");
-      toast("Kullanici silindi", "success");
+      const res = await fetch(`/api/kullanicilar/${k.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ aktif: yeniDurum }),
+      });
+      if (!res.ok) throw new Error("Guncellenemedi");
+      toast(yeniDurum ? "Kullanici aktif edildi" : "Kullanici pasife alindi", "success");
       veriYukle();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Bir hata olustu", "error");
@@ -147,11 +155,11 @@ export default function KullanicilarPage() {
                         Duzenle
                       </Button>
                       <Button
-                        variant="danger"
+                        variant={k.aktif ? "danger" : "ghost"}
                         size="sm"
-                        onClick={() => handleSil(k.id)}
+                        onClick={() => handleSil(k)}
                       >
-                        Sil
+                        {k.aktif ? "Pasife Al" : "Aktif Et"}
                       </Button>
                     </div>
                   </td>

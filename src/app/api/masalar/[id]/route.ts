@@ -28,11 +28,12 @@ export async function GET(
       return NextResponse.json({ hata: "Masa bulunamadı" }, { status: 404 });
     }
 
-    // Aktif siparişler (IPTAL ve TESLIM hariç)
+    // Masa açıkken tüm siparişler (sadece IPTAL hariç, TESLIM dahil — hesap için lazım)
     const siparislar = await prisma.siparis.findMany({
       where: {
         masaId,
-        durum: { notIn: ["IPTAL", "TESLIM"] },
+        durum: { not: "IPTAL" },
+        ...(masa.sonAcilis ? { createdAt: { gte: masa.sonAcilis } } : {}),
       },
       include: {
         kalemler: {

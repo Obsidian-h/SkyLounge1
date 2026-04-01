@@ -74,10 +74,14 @@ export async function POST(
         data: { durum: "BOS" },
       });
 
-      // Hedef masayı açık yap + sonAcilis güncelle (eğer boşsa)
+      // Hedef masayı açık yap + sonAcilis güncelle
+      // Kaynak masanın sonAcilis'ını kullan ki taşınan ödemeler filtrelenmesin
       const hedefUpdate: Record<string, unknown> = { durum: "ACIK" };
       if (hedefMasa.durum === "BOS") {
-        hedefUpdate.sonAcilis = new Date();
+        hedefUpdate.sonAcilis = kaynakMasa.sonAcilis || new Date();
+      } else if (kaynakMasa.sonAcilis && hedefMasa.sonAcilis && kaynakMasa.sonAcilis < hedefMasa.sonAcilis) {
+        // Hedef zaten açıksa, daha eski olan sonAcilis'ı kullan
+        hedefUpdate.sonAcilis = kaynakMasa.sonAcilis;
       }
 
       const guncelHedef = await tx.masa.update({
