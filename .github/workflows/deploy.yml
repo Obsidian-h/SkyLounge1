@@ -13,7 +13,7 @@ jobs:
 
       - name: Deploy
         run: |
-          cd ~/SkyLine
+          cd /opt/apps/SkyLine
 
           # Sync files from runner workspace
           rsync -a --delete \
