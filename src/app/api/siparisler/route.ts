@@ -108,6 +108,7 @@ export async function POST(req: NextRequest) {
         data: {
           masaId,
           kullaniciId: kullanici.id,
+          durum: "TESLIM",
           kalemler: {
             create: kalemler.map((k: { urunId: number; adet: number; not?: string }) => ({
               urunId: k.urunId,
