@@ -18,7 +18,7 @@ interface Rapor {
 interface Gider { id: number; aciklama: string; tutar: number; kategori: string; tarih: string; }
 interface SiparisKalem { adet: number; birimFiyat: number; urun: { ad: string } }
 interface Siparis { id: number; kullaniciId: number; durum: string; createdAt: string; kalemler: SiparisKalem[]; kullanici: { ad: string }; masa: { no: number }; }
-interface OdemeGecmis { id: number; masaId: number; tip: string; tutar: number; createdAt: string; masa: { no: number }; kullanici: { ad: string }; }
+interface OdemeGecmis { id: number; masaId: number; tip: string; tutar: number; detay: string | null; createdAt: string; masa: { no: number }; kullanici: { ad: string }; }
 
 export default function RaporlarPage() {
   const [period, setPeriod] = useState<"daily" | "weekly" | "monthly" | "custom">("daily");
@@ -183,18 +183,21 @@ export default function RaporlarPage() {
             const tipCls: Record<string, string> = { NAKIT: "text-emerald-600", KART: "text-blue-600", IKRAM: "text-rose-600" };
             const saat = new Date(o.createdAt).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
             return (
-              <div key={o.id} className="flex items-center justify-between border-b py-2 text-sm last:border-0">
-                <div className="flex items-center gap-3">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gray-100 text-[10px] font-bold text-gray-500">{saat}</span>
-                  <div>
-                    <span className="font-medium">Masa {o.masa.no}</span>
-                    <span className={`ml-2 text-xs font-semibold ${tipCls[o.tip] || "text-gray-500"}`}>{tipLabel[o.tip] || o.tip}</span>
+              <div key={o.id} className="border-b py-2.5 text-sm last:border-0">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gray-100 text-[10px] font-bold text-gray-500">{saat}</span>
+                    <div>
+                      <span className="font-medium">Masa {o.masa.no}</span>
+                      <span className={`ml-2 text-xs font-semibold ${tipCls[o.tip] || "text-gray-500"}`}>{tipLabel[o.tip] || o.tip}</span>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <span className="font-semibold">{Number(o.tutar).toFixed(0)} ₺</span>
+                    <span className="ml-2 text-xs text-gray-400">{o.kullanici.ad}</span>
                   </div>
                 </div>
-                <div className="text-right">
-                  <span className="font-semibold">{Number(o.tutar).toFixed(0)} ₺</span>
-                  <span className="ml-2 text-xs text-gray-400">{o.kullanici.ad}</span>
-                </div>
+                {o.detay && <p className="mt-1 ml-10 text-xs text-gray-400">{o.detay}</p>}
               </div>
             );
           }) : <p className="py-4 text-center text-sm text-gray-400">Satış yok</p>}

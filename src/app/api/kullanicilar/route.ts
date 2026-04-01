@@ -4,7 +4,7 @@ import { yetkiKontrol } from "@/lib/auth";
 import bcrypt from "bcryptjs";
 
 export async function GET(_req: NextRequest) {
-  const kullanici = await yetkiKontrol(["ADMIN"]);
+  const kullanici = await yetkiKontrol(["ADMIN", "KASA"]);
   if (!kullanici) {
     return NextResponse.json({ hata: "Yetkisiz erişim" }, { status: 401 });
   }
@@ -32,7 +32,7 @@ export async function GET(_req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const kullanici = await yetkiKontrol(["ADMIN"]);
+  const kullanici = await yetkiKontrol(["ADMIN", "KASA"]);
   if (!kullanici) {
     return NextResponse.json({ hata: "Yetkisiz erişim" }, { status: 401 });
   }

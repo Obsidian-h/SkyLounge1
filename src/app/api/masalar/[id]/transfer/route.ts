@@ -9,7 +9,7 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const kullanici = await yetkiKontrol(["KASA", "ADMIN"]);
+  const kullanici = await yetkiKontrol(["GARSON", "KASA", "ADMIN"]);
   if (!kullanici) {
     return NextResponse.json({ hata: "Yetkisiz erişim" }, { status: 401 });
   }
@@ -40,8 +40,11 @@ export async function POST(
 
       if (guncellenen.count === 0) throw new Error("Taşınacak sipariş yok");
 
-      // Önceki ödemeler kaynak masada kalır (zaten alınmış para)
-      // Taşınmaz - böylece hedef masada sadece kalan borç görünür
+      // Ödemeleri de taşı (kısmi ödeme varsa kalan tutar doğru hesaplansın)
+      await tx.odeme.updateMany({
+        where: { masaId: kaynakMasaId },
+        data: { masaId: hedefMasaId },
+      });
 
       // Kaynak → BOS, Hedef → ACIK
       await tx.masa.update({ where: { id: kaynakMasaId }, data: { durum: "BOS" } });

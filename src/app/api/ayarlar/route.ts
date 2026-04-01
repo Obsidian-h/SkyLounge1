@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { yetkiKontrol } from "@/lib/auth";
 
 export async function GET() {
-  const kullanici = await yetkiKontrol(["ADMIN"]);
+  const kullanici = await yetkiKontrol(["ADMIN", "KASA"]);
   if (!kullanici) return NextResponse.json({ hata: "Yetkisiz" }, { status: 401 });
 
   try {
@@ -15,7 +15,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const kullanici = await yetkiKontrol(["ADMIN"]);
+  const kullanici = await yetkiKontrol(["ADMIN", "KASA"]);
   if (!kullanici) return NextResponse.json({ hata: "Yetkisiz" }, { status: 401 });
 
   const body = await req.json();

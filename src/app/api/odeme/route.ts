@@ -6,7 +6,7 @@ import { getIO } from "@/lib/get-io";
 import { Decimal } from "@prisma/client/runtime/library";
 
 export async function POST(req: NextRequest) {
-  const kullanici = await yetkiKontrol(["KASA", "ADMIN"]);
+  const kullanici = await yetkiKontrol(["GARSON", "KASA", "ADMIN"]);
   if (!kullanici) {
     return NextResponse.json({ hata: "Yetkisiz erişim" }, { status: 401 });
   }
@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const odemeTutar = tip === "IKRAM" ? 0 : tutar;
+  let odemeTutar = tip === "IKRAM" ? 0 : tutar;
 
   if (tip !== "IKRAM" && (odemeTutar === undefined || odemeTutar <= 0)) {
     return NextResponse.json(
@@ -57,13 +57,20 @@ export async function POST(req: NextRequest) {
         oncekiOdenen = oncekiOdenen.add(new Decimal(o.tutar));
       }
 
-      // Fazla ödeme kontrolü
-      if (tip !== "IKRAM") {
+      // Ne girilirse girilsin kabul et
+
+      // İkram: kalan tutarı ikram tutarı olarak kaydet
+      if (tip === "IKRAM") {
         const kalanTutar = toplamTutar.sub(oncekiOdenen);
-        if (new Decimal(odemeTutar).gt(kalanTutar)) {
-          throw new Error("Tutar kalan miktardan fazla olamaz");
-        }
+        odemeTutar = Math.max(0, kalanTutar.toNumber());
       }
+
+      // Sipariş detayını kaydet
+      const kalemlerDetay = await tx.siparisKalem.findMany({
+        where: { siparisId: { in: siparisler.map(s => s.id) } },
+        include: { urun: { select: { ad: true } } },
+      });
+      const detay = kalemlerDetay.map(k => `${k.adet}x ${k.urun.ad}`).join(", ");
 
       // Ödeme oluştur
       const odeme = await tx.odeme.create({
@@ -72,6 +79,7 @@ export async function POST(req: NextRequest) {
           kullaniciId: kullanici.id,
           tip,
           tutar: new Decimal(odemeTutar),
+          detay: detay || null,
         },
         include: { masa: true },
       });

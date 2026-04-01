@@ -110,6 +110,7 @@ model Odeme {
   kullaniciId Int
   tip         OdemeTip
   tutar       Decimal  @db.Decimal(10, 2)
+  detay       String?
   createdAt   DateTime @default(now())
 
   masa      Masa      @relation(fields: [masaId], references: [id])
