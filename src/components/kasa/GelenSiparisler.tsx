@@ -20,9 +20,9 @@ const durumBadge: Record<
 };
 
 const sonrakiDurum: Record<string, SiparisDurum | null> = {
-  BEKLIYOR: "HAZIRLANIYOR",
-  HAZIRLANIYOR: "HAZIR",
-  HAZIR: "TESLIM",
+  BEKLIYOR: "HAZIR",
+  HAZIRLANIYOR: "HAZIR", // eski siparişler için
+  HAZIR: null,
   TESLIM: null,
 };
 
@@ -129,9 +129,7 @@ export default function GelenSiparisler({
                 onClick={() => onDurumDegistir(siparis.id, sonraki)}
                 className="w-full rounded-lg bg-amber-50 px-4 py-2 text-sm font-medium text-amber-700 transition-colors hover:bg-amber-100"
               >
-                {sonraki === "HAZIRLANIYOR" && "Hazirlanmaya Basla"}
-                {sonraki === "HAZIR" && "Hazir Olarak Isaretle"}
-                {sonraki === "TESLIM" && "Teslim Edildi"}
+                {"Hazır ✓"}
               </button>
             )}
           </div>

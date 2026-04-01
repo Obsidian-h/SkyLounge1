@@ -25,6 +25,12 @@ export default function KasaMasaPage() {
       const res = await fetch(`/api/masalar/${masaId}`);
       if (res.ok) {
         const data = await res.json();
+        // Masa kapandıysa (ödeme sonrası BOS) → kasa'ya dön
+        if (data.durum === "BOS") {
+          toast("Masa kapatıldı", "success");
+          router.push("/kasa");
+          return;
+        }
         setMasaDetay(data);
       } else {
         toast("Masa bilgisi alinamadi", "error");

@@ -22,16 +22,10 @@ const durumBadge: Record<
 };
 
 const sonrakiDurum: Record<string, SiparisDurum | null> = {
-  BEKLIYOR: "HAZIRLANIYOR",
+  BEKLIYOR: "HAZIR",
   HAZIRLANIYOR: "HAZIR",
-  HAZIR: "TESLIM",
+  HAZIR: null,
   TESLIM: null,
-};
-
-const sonrakiLabel: Record<string, string> = {
-  HAZIRLANIYOR: "Hazirlaniyor",
-  HAZIR: "Hazir",
-  TESLIM: "Teslim",
 };
 
 interface GrupluKalem {
@@ -166,7 +160,7 @@ export default function HesapDetay({
                         }
                         className="mt-2 w-full rounded-lg bg-gray-50 px-3 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100"
                       >
-                        {sonrakiLabel[sonraki] || sonraki}
+                        Hazır ✓
                       </button>
                     )}
                   </div>

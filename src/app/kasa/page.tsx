@@ -46,12 +46,10 @@ export default function KasaPage() {
   useEffect(() => {
     const fetchSiparisler = async () => {
       try {
-        // Tüm aktif siparişleri çek (BEKLIYOR + HAZIRLANIYOR + HAZIR)
-        const res = await fetch("/api/siparisler");
+        const res = await fetch("/api/siparisler?durum=BEKLIYOR");
         if (res.ok) {
-          const data: SiparisDetay[] = await res.json();
-          // TESLIM ve IPTAL olanları filtrele
-          setSiparisler(data.filter((s) => !["TESLIM", "IPTAL"].includes(s.durum)));
+          const data = await res.json();
+          setSiparisler(data);
         }
       } catch (e) {
         console.error("Siparisler yuklenemedi:", e);
@@ -84,11 +82,10 @@ export default function KasaPage() {
       const siparisId = data.siparisId;
 
       setSiparisler((prev) => {
-        // If updated to TESLIM or IPTAL, remove from list
-        if (data.durum === "TESLIM" || data.durum === "IPTAL") {
+        // Hazır, Teslim, İptal → listeden düşür
+        if (["HAZIR", "TESLIM", "IPTAL"].includes(data.durum)) {
           return prev.filter((s) => s.id !== siparisId);
         }
-        // Otherwise update durum
         return prev.map((s) =>
           s.id === siparisId
             ? { ...s, durum: data.durum as SiparisDurum }
@@ -130,14 +127,14 @@ export default function KasaPage() {
         });
 
         if (res.ok) {
-          setSiparisler((prev) => {
-            if (yeniDurum === "TESLIM" || yeniDurum === "IPTAL") {
-              return prev.filter((s) => s.id !== siparisId);
-            }
-            return prev.map((s) =>
-              s.id === siparisId ? { ...s, durum: yeniDurum } : s
-            );
-          });
+          // Hazır, Teslim, İptal → listeden düşür
+          setSiparisler((prev) =>
+            ["HAZIR", "TESLIM", "IPTAL"].includes(yeniDurum)
+              ? prev.filter((s) => s.id !== siparisId)
+              : prev.map((s) =>
+                  s.id === siparisId ? { ...s, durum: yeniDurum } : s
+                )
+          );
         } else {
           const data = await res.json();
           toast(data.hata || "Durum guncellenemedi", "error");
