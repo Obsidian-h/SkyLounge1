@@ -32,17 +32,11 @@ export async function POST(
 
   try {
     const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      // Kaynak masayı al
       const kaynakMasa = await tx.masa.findUnique({ where: { id: kaynakMasaId } });
-      if (!kaynakMasa) {
-        throw new Error("Kaynak masa bulunamadı");
-      }
+      if (!kaynakMasa) throw new Error("Kaynak masa bulunamadı");
 
-      // Hedef masanın var olduğunu kontrol et
       const hedefMasa = await tx.masa.findUnique({ where: { id: hedefMasaId } });
-      if (!hedefMasa) {
-        throw new Error("Hedef masa bulunamadı");
-      }
+      if (!hedefMasa) throw new Error("Hedef masa bulunamadı");
 
       // Kaynak masadaki bu oturumdaki siparişleri taşı (IPTAL hariç)
       const siparisWhere: Record<string, unknown> = {
@@ -62,7 +56,7 @@ export async function POST(
         throw new Error("Taşınacak sipariş yok");
       }
 
-      // Sadece bu oturumdaki ödemeleri taşı (eski oturum ödemeleri kalabilir)
+      // Bu oturumdaki ödemeleri de taşı
       const odemelerWhere: Record<string, unknown> = { masaId: kaynakMasaId };
       if (kaynakMasa.sonAcilis) {
         odemelerWhere.createdAt = { gte: kaynakMasa.sonAcilis };
@@ -79,19 +73,23 @@ export async function POST(
         data: { durum: "BOS" },
       });
 
-      // Hedef masayı açık yap + sonAcilis güncelle
-      // Kaynak masanın sonAcilis'ını kullan ki taşınan ödemeler filtrelenmesin
-      const hedefUpdate: Record<string, unknown> = { durum: "ACIK" };
-      if (hedefMasa.durum === "BOS") {
-        hedefUpdate.sonAcilis = kaynakMasa.sonAcilis || new Date();
-      } else if (kaynakMasa.sonAcilis && hedefMasa.sonAcilis && kaynakMasa.sonAcilis < hedefMasa.sonAcilis) {
-        // Hedef zaten açıksa, daha eski olan sonAcilis'ı kullan
-        hedefUpdate.sonAcilis = kaynakMasa.sonAcilis;
-      }
+      // Hedef masanın sonAcilis'ını belirle:
+      // Hedef masadaki TÜM aktif siparişlerin en eski createdAt'i
+      const enEskiSiparis = await tx.siparis.findFirst({
+        where: {
+          masaId: hedefMasaId,
+          durum: { not: "IPTAL" },
+        },
+        orderBy: { createdAt: "asc" },
+        select: { createdAt: true },
+      });
 
       const guncelHedef = await tx.masa.update({
         where: { id: hedefMasaId },
-        data: hedefUpdate,
+        data: {
+          durum: "ACIK",
+          sonAcilis: enEskiSiparis?.createdAt || new Date(),
+        },
       });
 
       return { guncelKaynak, guncelHedef, tasinanSiparis: guncellenen.count };
