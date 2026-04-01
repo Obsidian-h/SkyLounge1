@@ -8,6 +8,7 @@ import type { MasaDetay, SiparisDetay, SiparisDurum, Odeme } from "@/types";
 interface HesapDetayProps {
   masaDetay: MasaDetay;
   onOdemeAc: () => void;
+  onFisCikart?: () => void;
   onDurumDegistir?: (siparisId: number, yeniDurum: SiparisDurum) => void;
 }
 
@@ -39,6 +40,7 @@ interface GrupluKalem {
 export default function HesapDetay({
   masaDetay,
   onOdemeAc,
+  onFisCikart,
   onDurumDegistir,
 }: HesapDetayProps) {
   // Group all order items by product name for the bill summary
@@ -241,11 +243,19 @@ export default function HesapDetay({
             </div>
           )}
 
-          {/* Payment button */}
+          {/* Payment + Fiş buttons */}
           {kalanTutar > 0 && (
             <Button onClick={onOdemeAc} size="lg" className="w-full">
               Odeme Al ({kalanTutar.toFixed(2)} TL)
             </Button>
+          )}
+          {grupluKalemler.length > 0 && onFisCikart && (
+            <button
+              onClick={onFisCikart}
+              className="w-full rounded-xl border-2 border-gray-200 py-3 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-50"
+            >
+              🖨️ Fiş Çıkart
+            </button>
           )}
         </>
       )}

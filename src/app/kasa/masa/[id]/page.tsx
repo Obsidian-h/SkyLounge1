@@ -7,6 +7,7 @@ import OdemeModal from "@/components/kasa/OdemeModal";
 import MasaTransferModal from "@/components/kasa/MasaTransferModal";
 import Spinner from "@/components/ui/Spinner";
 import { toast } from "@/components/ui/Toast";
+import { getSocket } from "@/lib/socket";
 import type { MasaDetay, Masa, SiparisDurum } from "@/types";
 
 export default function KasaMasaPage() {
@@ -100,6 +101,44 @@ export default function KasaMasaPage() {
 
   const bosMasa = masaDetay.siparislar.length === 0 && masaDetay.odemeler.length === 0;
 
+  const fisCikart = useCallback(() => {
+    if (!masaDetay) return;
+
+    // Kalemleri grupla
+    const kalemMap = new Map<number, { ad: string; adet: number; birimFiyat: number }>();
+    for (const siparis of masaDetay.siparislar) {
+      for (const kalem of siparis.kalemler) {
+        const mevcut = kalemMap.get(kalem.urunId);
+        const fiyat = Number(kalem.birimFiyat);
+        if (mevcut) {
+          mevcut.adet += kalem.adet;
+        } else {
+          kalemMap.set(kalem.urunId, { ad: kalem.urun.ad, adet: kalem.adet, birimFiyat: fiyat });
+        }
+      }
+    }
+
+    const fisKalemleri = Array.from(kalemMap.values()).map((k) => ({
+      ad: k.ad,
+      adet: k.adet,
+      birimFiyat: k.birimFiyat,
+      toplam: k.birimFiyat * k.adet,
+    }));
+
+    const araToplam = fisKalemleri.reduce((t, k) => t + k.toplam, 0);
+
+    const socket = getSocket();
+    socket.emit("fis:yazdir", {
+      masaNo: masaDetay.no,
+      kalemler: fisKalemleri,
+      araToplam,
+      odemeTip: "HESAP",
+      tarih: new Date().toISOString(),
+    });
+
+    toast("Fiş yazıcıya gönderildi", "success");
+  }, [masaDetay]);
+
   return (
     <div className="mx-auto max-w-lg">
       {/* Header */}
@@ -137,6 +176,7 @@ export default function KasaMasaPage() {
       <HesapDetay
         masaDetay={masaDetay}
         onOdemeAc={() => setOdemeModalAcik(true)}
+        onFisCikart={fisCikart}
         onDurumDegistir={durumDegistir}
       />
 

@@ -13,6 +13,7 @@ export interface ClientToServerEvents {
   join: (room: string) => void;
   leave: (room: string) => void;
   "print-bridge:register": () => void;
+  "fis:yazdir": (data: KasaYazdirData) => void;
 }
 
 export interface MutfakYazdirData {

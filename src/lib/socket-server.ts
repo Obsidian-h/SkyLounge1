@@ -31,6 +31,12 @@ export function initSocketServer(httpServer: HTTPServer) {
       console.log(`Print bridge kaydoldu: ${socket.id}`);
     });
 
+    // Kasa'dan fiş yazdırma isteği → printer room'a ilet
+    socket.on("fis:yazdir", (data) => {
+      io!.to("room:printer").emit("kasa:yazdir", data);
+      console.log(`Fiş yazdırma isteği: Masa ${data.masaNo}`);
+    });
+
     socket.on("disconnect", () => {
       console.log(`Socket ayrıldı: ${socket.id}`);
     });
