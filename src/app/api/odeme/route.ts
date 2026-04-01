@@ -6,7 +6,7 @@ import { getIO } from "@/lib/get-io";
 import { Decimal } from "@prisma/client/runtime/library";
 
 export async function POST(req: NextRequest) {
-  const kullanici = await yetkiKontrol(["GARSON", "KASA", "ADMIN"]);
+  const kullanici = await yetkiKontrol(["KASA", "ADMIN"]);
   if (!kullanici) {
     return NextResponse.json({ hata: "Yetkisiz erişim" }, { status: 401 });
   }
@@ -57,7 +57,13 @@ export async function POST(req: NextRequest) {
         oncekiOdenen = oncekiOdenen.add(new Decimal(o.tutar));
       }
 
-      // Ne girilirse girilsin kabul et
+      // Fazla ödeme kontrolü
+      if (tip !== "IKRAM") {
+        const kalanTutar = toplamTutar.sub(oncekiOdenen);
+        if (new Decimal(odemeTutar).gt(kalanTutar)) {
+          throw new Error("Tutar kalan miktardan fazla olamaz");
+        }
+      }
 
       // İkram: kalan tutarı ikram tutarı olarak kaydet
       if (tip === "IKRAM") {

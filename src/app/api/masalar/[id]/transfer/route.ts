@@ -9,7 +9,7 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const kullanici = await yetkiKontrol(["GARSON", "KASA", "ADMIN"]);
+  const kullanici = await yetkiKontrol(["KASA", "ADMIN"]);
   if (!kullanici) {
     return NextResponse.json({ hata: "Yetkisiz erişim" }, { status: 401 });
   }
