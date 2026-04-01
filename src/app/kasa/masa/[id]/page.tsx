@@ -19,16 +19,14 @@ export default function KasaMasaPage() {
   const [odemeModalAcik, setOdemeModalAcik] = useState(false);
   const [transferModalAcik, setTransferModalAcik] = useState(false);
   const [masalar, setMasalar] = useState<Masa[]>([]);
-  const [kapatildi, setKapatildi] = useState(false);
 
   const yukle = useCallback(async () => {
     try {
       const res = await fetch(`/api/masalar/${masaId}`);
       if (res.ok) {
         const data = await res.json();
-        // Ödeme sonrası masa kapandıysa
-        if (data.durum === "BOS" && kapatildi) {
-          toast("Masa kapatıldı", "success");
+        if (data.durum === "BOS") {
+          toast("Bu masa boş", "info");
           router.push("/kasa");
           return;
         }
@@ -43,7 +41,7 @@ export default function KasaMasaPage() {
     } finally {
       setYukleniyor(false);
     }
-  }, [masaId, router, kapatildi]);
+  }, [masaId, router]);
 
   useEffect(() => {
     yukle();
@@ -88,17 +86,9 @@ export default function KasaMasaPage() {
   );
 
   const odemeYapildi = useCallback(async () => {
-    setKapatildi(true);
+    // Ödeme sonrası yeniden yükle — masa BOS ise yukle() kasa'ya yönlendirir
     await yukle();
   }, [yukle]);
-
-  if (yukleniyor) {
-    return <Spinner className="py-20" boyut="lg" />;
-  }
-
-  if (!masaDetay) return null;
-
-  const bosMasa = masaDetay.siparislar.length === 0 && masaDetay.odemeler.length === 0;
 
   const fisCikart = useCallback(() => {
     if (!masaDetay) return;
@@ -139,9 +129,15 @@ export default function KasaMasaPage() {
     toast("Fiş yazıcıya gönderildi", "success");
   }, [masaDetay]);
 
+  // Early returns AFTER all hooks
+  if (yukleniyor) {
+    return <Spinner className="py-20" boyut="lg" />;
+  }
+
+  if (!masaDetay) return null;
+
   return (
     <div className="mx-auto max-w-lg">
-      {/* Header */}
       <div className="mb-4 flex items-center gap-3">
         <button
           onClick={() => router.push("/kasa")}
@@ -154,41 +150,22 @@ export default function KasaMasaPage() {
         <h2 className="text-lg font-semibold text-gray-900">
           Masa {masaDetay.no} - Hesap
         </h2>
-        <div className="ml-auto flex gap-2">
+        {masaDetay.siparislar.length > 0 && (
           <button
-            onClick={() => router.push(`/kasa/masa/${masaId}/siparis`)}
-            className="rounded-lg bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-600 hover:bg-emerald-100"
+            onClick={() => setTransferModalAcik(true)}
+            className="ml-auto rounded-lg px-3 py-1.5 text-sm font-medium text-amber-600 hover:bg-amber-50"
           >
-            + Sipariş
+            Taşı
           </button>
-          {masaDetay.siparislar.length > 0 && (
-            <button
-              onClick={() => setTransferModalAcik(true)}
-              className="rounded-lg px-3 py-1.5 text-sm font-medium text-amber-600 hover:bg-amber-50"
-            >
-              Taşı
-            </button>
-          )}
-        </div>
+        )}
       </div>
 
-      {/* Hesap detay */}
       <HesapDetay
         masaDetay={masaDetay}
         onOdemeAc={() => setOdemeModalAcik(true)}
         onFisCikart={fisCikart}
         onDurumDegistir={durumDegistir}
       />
-
-      {/* Boş masa mesajında sipariş yönlendirme */}
-      {bosMasa && (
-        <button
-          onClick={() => router.push(`/kasa/masa/${masaId}/siparis`)}
-          className="mt-4 w-full rounded-xl bg-emerald-500 py-3 text-center font-medium text-white hover:bg-emerald-600"
-        >
-          Sipariş Ver
-        </button>
-      )}
 
       <OdemeModal
         acik={odemeModalAcik}
