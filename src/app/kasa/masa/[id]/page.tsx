@@ -7,7 +7,6 @@ import OdemeModal from "@/components/kasa/OdemeModal";
 import MasaTransferModal from "@/components/kasa/MasaTransferModal";
 import Spinner from "@/components/ui/Spinner";
 import { toast } from "@/components/ui/Toast";
-import { getSocket } from "@/lib/socket";
 import type { MasaDetay, Masa, SiparisDurum } from "@/types";
 
 export default function KasaMasaPage() {
@@ -101,7 +100,7 @@ export default function KasaMasaPage() {
 
   const bosMasa = masaDetay.siparislar.length === 0 && masaDetay.odemeler.length === 0;
 
-  const fisCikart = useCallback(() => {
+  const fisCikart = useCallback(async () => {
     if (!masaDetay) return;
 
     // Kalemleri grupla
@@ -127,6 +126,8 @@ export default function KasaMasaPage() {
 
     const araToplam = fisKalemleri.reduce((t, k) => t + k.toplam, 0);
 
+    // Lazy import — SSR'da sorun çıkarmaz
+    const { getSocket } = await import("@/lib/socket");
     const socket = getSocket();
     socket.emit("fis:yazdir", {
       masaNo: masaDetay.no,
