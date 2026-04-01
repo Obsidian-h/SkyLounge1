@@ -69,26 +69,19 @@ export async function DELETE(
   }
 
   try {
-    // Kullanıcının siparişlerini kontrol et
-    const siparisler = await prisma.siparis.findMany({
-      where: { kullaniciId },
-    });
-
-    if (siparisler.length > 0) {
-      // Aktif siparişi varsa silinemez
-      return NextResponse.json(
-        { hata: "Bu kullanıcının aktif siparişleri var, önce siparişleri kapatın" },
-        { status: 400 }
-      );
-    }
-
-    // Ödemelerini sil sonra kullanıcıyı sil
-    await prisma.odeme.deleteMany({ where: { kullaniciId } });
-    const silinen = await prisma.kullanici.delete({
+    const silinen = await prisma.kullanici.update({
       where: { id: kullaniciId },
+      data: { aktif: false },
+      select: {
+        id: true,
+        ad: true,
+        rol: true,
+        aktif: true,
+        createdAt: true,
+      },
     });
 
-    return NextResponse.json({ basarili: true, silinen: silinen.ad });
+    return NextResponse.json(silinen);
   } catch (error) {
     console.error("Kullanıcı silinirken hata:", error);
     return NextResponse.json(

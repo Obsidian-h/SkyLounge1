@@ -100,10 +100,20 @@ export async function DELETE(
   if (masaId === null) return NextResponse.json({ hata: "Geçersiz ID" }, { status: 400 });
 
   try {
-    const masa = await prisma.masa.findUnique({ where: { id: masaId }, include: { siparislar: { where: { durum: { not: "IPTAL" } } } } });
+    const masa = await prisma.masa.findUnique({
+      where: { id: masaId },
+      include: { siparislar: { where: { durum: { notIn: ["IPTAL", "TESLIM"] } } } },
+    });
     if (!masa) return NextResponse.json({ hata: "Masa bulunamadı" }, { status: 404 });
-    if (masa.siparislar.length > 0) return NextResponse.json({ hata: "Dolu masa silinemez" }, { status: 400 });
+    if (masa.siparislar.length > 0) return NextResponse.json({ hata: "Aktif siparişi olan masa silinemez" }, { status: 400 });
 
+    // Tüm bağlı verileri temizle (IPTAL dahil)
+    const tumSiparisler = await prisma.siparis.findMany({ where: { masaId }, select: { id: true } });
+    const sipIds = tumSiparisler.map((s) => s.id);
+    if (sipIds.length > 0) {
+      await prisma.siparisKalem.deleteMany({ where: { siparisId: { in: sipIds } } });
+      await prisma.siparis.deleteMany({ where: { id: { in: sipIds } } });
+    }
     await prisma.odeme.deleteMany({ where: { masaId } });
     await prisma.masa.delete({ where: { id: masaId } });
 

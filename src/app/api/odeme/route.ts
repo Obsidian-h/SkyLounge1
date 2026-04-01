@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  let odemeTutar = tip === "IKRAM" ? 0 : tutar;
+  const odemeTutar = tip === "IKRAM" ? 0 : tutar;
 
   if (tip !== "IKRAM" && (odemeTutar === undefined || odemeTutar <= 0)) {
     return NextResponse.json(
@@ -57,12 +57,12 @@ export async function POST(req: NextRequest) {
         oncekiOdenen = oncekiOdenen.add(new Decimal(o.tutar));
       }
 
-      // Ne girilirse girilsin kabul et - fazla ödeme de olabilir
-
-      // İkram: kalan tutarı ikram tutarı olarak kaydet
-      if (tip === "IKRAM") {
+      // Fazla ödeme kontrolü
+      if (tip !== "IKRAM") {
         const kalanTutar = toplamTutar.sub(oncekiOdenen);
-        odemeTutar = Math.max(0, kalanTutar.toNumber());
+        if (new Decimal(odemeTutar).gt(kalanTutar)) {
+          throw new Error("Tutar kalan miktardan fazla olamaz");
+        }
       }
 
       // Ödeme oluştur
@@ -76,8 +76,9 @@ export async function POST(req: NextRequest) {
         include: { masa: true },
       });
 
-      // Her ödeme masayı kapatır
-      const tamamenOdendi = true;
+      // Tam ödendi mi?
+      const toplamOdenen = oncekiOdenen.add(new Decimal(odemeTutar));
+      const tamamenOdendi = tip === "IKRAM" || toplamOdenen.gte(toplamTutar);
 
 
       let guncelMasa = odeme.masa;

@@ -8,7 +8,7 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const kullanici = await yetkiKontrol(["GARSON", "KASA", "ADMIN"]);
+  const kullanici = await yetkiKontrol(["GARSON", "KASA"]);
   if (!kullanici) {
     return NextResponse.json({ hata: "Yetkisiz erişim" }, { status: 401 });
   }

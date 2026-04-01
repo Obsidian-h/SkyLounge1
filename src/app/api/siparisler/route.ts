@@ -14,6 +14,8 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const masaIdStr = searchParams.get("masaId");
   const durum = searchParams.get("durum");
+  const baslangic = searchParams.get("baslangic");
+  const bitis = searchParams.get("bitis");
 
   try {
     const where: Record<string, unknown> = {};
@@ -25,6 +27,12 @@ export async function GET(req: NextRequest) {
       where.masaId = masaId;
     }
     if (durum) where.durum = durum;
+    if (baslangic && bitis) {
+      where.createdAt = {
+        gte: new Date(baslangic),
+        lt: new Date(bitis + "T23:59:59.999Z"),
+      };
+    }
 
     const siparisler = await prisma.siparis.findMany({
       where,
