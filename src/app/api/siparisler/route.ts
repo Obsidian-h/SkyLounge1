@@ -35,6 +35,9 @@ export async function GET(req: NextRequest) {
         kullanici: {
           select: { id: true, ad: true, rol: true },
         },
+        masa: {
+          select: { id: true, no: true },
+        },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -66,15 +69,6 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    // Masanın var olduğunu kontrol et
-    const masa = await prisma.masa.findUnique({ where: { id: masaId } });
-    if (!masa) {
-      return NextResponse.json(
-        { hata: `Masa bulunamadı: ${masaId}` },
-        { status: 404 }
-      );
-    }
-
     // Ürün fiyatlarını al
     const urunIds = kalemler.map((k: { urunId: number }) => k.urunId);
     const urunler = await prisma.urun.findMany({
@@ -94,8 +88,14 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Transaction: sipariş oluştur + masa durumunu güncelle
+    // Transaction: masa kontrol + sipariş oluştur + masa durumunu güncelle
     const siparis = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      // Masanın var olduğunu transaction içinde kontrol et
+      const masa = await tx.masa.findUnique({ where: { id: masaId } });
+      if (!masa) {
+        throw new Error(`Masa bulunamadı: ${masaId}`);
+      }
+
       const yeniSiparis = await tx.siparis.create({
         data: {
           masaId,

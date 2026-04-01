@@ -100,6 +100,12 @@ export async function POST(req: NextRequest) {
         toplamOdenen = toplamOdenen.add(new Decimal(o.tutar));
       }
 
+      // toplamOdenen, az önce oluşturulan ödemeyi de içeriyor
+      // Fazla ödeme kontrolü: toplam ödenen > toplam hesap ise hata
+      if (tip !== "IKRAM" && toplamOdenen.gt(toplamTutar)) {
+        throw new Error(`Fazla ödeme yapılamaz. Hesap: ${toplamTutar.toFixed(2)}, Ödenen: ${toplamOdenen.toFixed(2)}`);
+      }
+
       // IKRAM → tam ödendi say | Normal → toplam karşılaştır
       const tamamenOdendi = tip === "IKRAM" || toplamOdenen.gte(toplamTutar);
 

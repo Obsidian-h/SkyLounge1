@@ -18,17 +18,6 @@ export default function KasaPage() {
   // Create beep audio on mount
   useEffect(() => {
     try {
-      const audioCtx = new AudioContext();
-      const oscillator = audioCtx.createOscillator();
-      const gainNode = audioCtx.createGain();
-
-      oscillator.connect(gainNode);
-      gainNode.connect(audioCtx.destination);
-      oscillator.frequency.value = 800;
-      oscillator.type = "sine";
-      gainNode.gain.value = 0.3;
-
-      // Create a short beep as an audio element via offline context
       const offlineCtx = new OfflineAudioContext(1, 44100 * 0.3, 44100);
       const osc = offlineCtx.createOscillator();
       const gain = offlineCtx.createGain();
@@ -36,7 +25,6 @@ export default function KasaPage() {
       gain.connect(offlineCtx.destination);
       osc.frequency.value = 800;
       osc.type = "sine";
-      gain.gain.value = 0.3;
       gain.gain.setValueAtTime(0.3, 0);
       gain.gain.exponentialRampToValueAtTime(0.01, 0.3);
       osc.start(0);
@@ -58,10 +46,12 @@ export default function KasaPage() {
   useEffect(() => {
     const fetchSiparisler = async () => {
       try {
-        const res = await fetch("/api/siparisler?durum=BEKLIYOR");
+        // Tüm aktif siparişleri çek (BEKLIYOR + HAZIRLANIYOR + HAZIR)
+        const res = await fetch("/api/siparisler");
         if (res.ok) {
-          const data = await res.json();
-          setSiparisler(data);
+          const data: SiparisDetay[] = await res.json();
+          // TESLIM ve IPTAL olanları filtrele
+          setSiparisler(data.filter((s) => !["TESLIM", "IPTAL"].includes(s.durum)));
         }
       } catch (e) {
         console.error("Siparisler yuklenemedi:", e);

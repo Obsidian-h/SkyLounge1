@@ -35,6 +35,7 @@ const sonrakiLabel: Record<string, string> = {
 };
 
 interface GrupluKalem {
+  urunId: number;
   ad: string;
   adet: number;
   birimFiyat: number;
@@ -49,11 +50,11 @@ export default function HesapDetay({
   // Group all order items by product name for the bill summary
   const { grupluKalemler, genelToplam, odenenToplam, kalanTutar } =
     useMemo(() => {
-      const kalemMap = new Map<string, GrupluKalem>();
+      const kalemMap = new Map<number, GrupluKalem>();
 
       for (const siparis of masaDetay.siparislar) {
         for (const kalem of siparis.kalemler) {
-          const key = kalem.urun.ad;
+          const key = kalem.urunId;
           const mevcut = kalemMap.get(key);
           const fiyat = Number(kalem.birimFiyat);
           if (mevcut) {
@@ -61,6 +62,7 @@ export default function HesapDetay({
             mevcut.toplam += fiyat * kalem.adet;
           } else {
             kalemMap.set(key, {
+              urunId: kalem.urunId,
               ad: kalem.urun.ad,
               adet: kalem.adet,
               birimFiyat: fiyat,
@@ -183,7 +185,7 @@ export default function HesapDetay({
               <div className="space-y-1.5">
                 {grupluKalemler.map((kalem) => (
                   <div
-                    key={kalem.ad}
+                    key={kalem.urunId}
                     className="flex items-center justify-between text-sm"
                   >
                     <span className="text-gray-700">

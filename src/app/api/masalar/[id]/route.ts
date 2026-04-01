@@ -94,17 +94,23 @@ export async function PATCH(
   }
 
   try {
-    const updateData: Record<string, unknown> = { durum };
+    const masa = await prisma.$transaction(async (tx) => {
+      const mevcutMasa = await tx.masa.findUnique({ where: { id: masaId } });
+      if (!mevcutMasa) {
+        throw new Error("Masa bulunamadı");
+      }
 
-    // BOS'tan ACIK'a geçişte sonAcilis güncelle
-    const mevcutMasa = await prisma.masa.findUnique({ where: { id: masaId } });
-    if (mevcutMasa?.durum === "BOS" && durum === "ACIK") {
-      updateData.sonAcilis = new Date();
-    }
+      const updateData: Record<string, unknown> = { durum };
 
-    const masa = await prisma.masa.update({
-      where: { id: masaId },
-      data: updateData,
+      // BOS'tan ACIK'a geçişte sonAcilis güncelle
+      if (mevcutMasa.durum === "BOS" && durum === "ACIK") {
+        updateData.sonAcilis = new Date();
+      }
+
+      return tx.masa.update({
+        where: { id: masaId },
+        data: updateData,
+      });
     });
 
     const io = getIO();
