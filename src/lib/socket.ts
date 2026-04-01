@@ -9,7 +9,8 @@ let socket: TypedSocket | null = null;
 
 export function getSocket(): TypedSocket {
   if (!socket) {
-    const url = process.env.NEXT_PUBLIC_SOCKET_URL || "http://localhost:3000";
+    // Tarayıcının bağlı olduğu adresi kullan — env'ye bağımlılık yok
+    const url = typeof window !== "undefined" ? window.location.origin : "";
     socket = io(url, {
       path: "/api/socketio",
       transports: ["websocket", "polling"],
