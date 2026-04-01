@@ -1,8 +1,0 @@
-node_modules
-.next
-.git
-print-bridge/node_modules
-print-bridge/dist
-.env
-.env.local
-.claude
