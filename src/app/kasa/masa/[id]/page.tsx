@@ -100,10 +100,9 @@ export default function KasaMasaPage() {
 
   const bosMasa = masaDetay.siparislar.length === 0 && masaDetay.odemeler.length === 0;
 
-  const fisCikart = useCallback(async () => {
+  const fisCikart = useCallback(() => {
     if (!masaDetay) return;
 
-    // Kalemleri grupla
     const kalemMap = new Map<number, { ad: string; adet: number; birimFiyat: number }>();
     for (const siparis of masaDetay.siparislar) {
       for (const kalem of siparis.kalemler) {
@@ -126,15 +125,15 @@ export default function KasaMasaPage() {
 
     const araToplam = fisKalemleri.reduce((t, k) => t + k.toplam, 0);
 
-    // Lazy import — SSR'da sorun çıkarmaz
-    const { getSocket } = await import("@/lib/socket");
-    const socket = getSocket();
-    socket.emit("fis:yazdir", {
-      masaNo: masaDetay.no,
-      kalemler: fisKalemleri,
-      araToplam,
-      odemeTip: "HESAP",
-      tarih: new Date().toISOString(),
+    import("@/lib/socket").then(({ getSocket }) => {
+      const socket = getSocket();
+      socket.emit("fis:yazdir", {
+        masaNo: masaDetay.no,
+        kalemler: fisKalemleri,
+        araToplam,
+        odemeTip: "HESAP",
+        tarih: new Date().toISOString(),
+      });
     });
 
     toast("Fiş yazıcıya gönderildi", "success");
