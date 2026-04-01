@@ -57,12 +57,17 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      // Aktif siparişleri al (IPTAL ve TESLIM hariç)
+      // Bu oturumdaki siparişleri al (IPTAL hariç)
+      const siparisWhere: Record<string, unknown> = {
+        masaId,
+        durum: { not: "IPTAL" },
+      };
+      if (masa.sonAcilis) {
+        siparisWhere.createdAt = { gte: masa.sonAcilis };
+      }
+
       const aktivSiparisler = await tx.siparis.findMany({
-        where: {
-          masaId,
-          durum: { in: ["BEKLIYOR", "HAZIRLANIYOR", "HAZIR", "TESLIM"] },
-        },
+        where: siparisWhere,
         include: {
           kalemler: {
             include: { urun: true },
@@ -101,12 +106,17 @@ export async function POST(req: NextRequest) {
       let guncelMasa = odeme.masa;
 
       if (tamamenOdendi) {
-        // Aktif siparişleri TESLIM yap
+        // Bu oturumdaki siparişleri TESLIM yap
+        const kapatWhere: Record<string, unknown> = {
+          masaId,
+          durum: { not: "IPTAL" },
+        };
+        if (masa.sonAcilis) {
+          kapatWhere.createdAt = { gte: masa.sonAcilis };
+        }
+
         await tx.siparis.updateMany({
-          where: {
-            masaId,
-            durum: { in: ["BEKLIYOR", "HAZIRLANIYOR", "HAZIR", "TESLIM"] },
-          },
+          where: kapatWhere,
           data: { durum: "TESLIM" },
         });
 

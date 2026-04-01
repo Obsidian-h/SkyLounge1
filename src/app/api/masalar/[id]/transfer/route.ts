@@ -44,17 +44,22 @@ export async function POST(
         throw new Error("Hedef masa bulunamadı");
       }
 
-      // Kaynak masadaki aktif siparişleri taşı
+      // Kaynak masadaki bu oturumdaki siparişleri taşı (IPTAL hariç)
+      const siparisWhere: Record<string, unknown> = {
+        masaId: kaynakMasaId,
+        durum: { not: "IPTAL" },
+      };
+      if (kaynakMasa.sonAcilis) {
+        siparisWhere.createdAt = { gte: kaynakMasa.sonAcilis };
+      }
+
       const guncellenen = await tx.siparis.updateMany({
-        where: {
-          masaId: kaynakMasaId,
-          durum: { in: ["BEKLIYOR", "HAZIRLANIYOR", "HAZIR"] },
-        },
+        where: siparisWhere,
         data: { masaId: hedefMasaId },
       });
 
       if (guncellenen.count === 0) {
-        throw new Error("Taşınacak aktif sipariş yok");
+        throw new Error("Taşınacak sipariş yok");
       }
 
       // Sadece bu oturumdaki ödemeleri taşı (eski oturum ödemeleri kalabilir)
