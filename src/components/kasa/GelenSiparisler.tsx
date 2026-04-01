@@ -123,15 +123,23 @@ export default function GelenSiparisler({
               ))}
             </ul>
 
-            {/* Durum degistir butonu */}
-            {sonraki && (
+            {/* Durum butonları */}
+            <div className="flex gap-2">
+              {sonraki && (
+                <button
+                  onClick={() => onDurumDegistir(siparis.id, sonraki)}
+                  className="flex-1 rounded-lg bg-amber-50 px-4 py-2 text-sm font-medium text-amber-700 transition-colors hover:bg-amber-100"
+                >
+                  Hazır ✓
+                </button>
+              )}
               <button
-                onClick={() => onDurumDegistir(siparis.id, sonraki)}
-                className="w-full rounded-lg bg-amber-50 px-4 py-2 text-sm font-medium text-amber-700 transition-colors hover:bg-amber-100"
+                onClick={() => onDurumDegistir(siparis.id, "IPTAL" as SiparisDurum)}
+                className="rounded-lg bg-red-50 px-4 py-2 text-sm font-medium text-red-600 transition-colors hover:bg-red-100"
               >
-                {"Hazır ✓"}
+                İptal
               </button>
-            )}
+            </div>
           </div>
         );
       })}

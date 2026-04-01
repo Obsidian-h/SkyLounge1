@@ -31,17 +31,12 @@ export async function PATCH(
       where: { id: siparisId },
       data: { durum },
       include: {
-        kalemler: {
-          include: { urun: true },
-        },
-        kullanici: {
-          select: { id: true, ad: true, rol: true },
-        },
+        kalemler: { include: { urun: true } },
+        kullanici: { select: { id: true, ad: true, rol: true } },
         masa: true,
       },
     });
 
-    // Room-scoped emit: sadece kasa'ya gönder
     const io = getIO();
     if (io) {
       io.to("room:kasa").emit("siparis:guncelle", {
@@ -50,12 +45,39 @@ export async function PATCH(
       });
     }
 
+    // İptal edildiyse: masada başka aktif sipariş kaldı mı kontrol et
+    if (durum === "IPTAL") {
+      const kalanSiparis = await prisma.siparis.count({
+        where: { masaId: siparis.masaId, durum: { not: "IPTAL" } },
+      });
+
+      if (kalanSiparis === 0) {
+        // Tüm siparişler iptal — masayı temizle
+        const siparisIds = await prisma.siparis.findMany({
+          where: { masaId: siparis.masaId },
+          select: { id: true },
+        });
+        const ids = siparisIds.map((s) => s.id);
+
+        if (ids.length > 0) {
+          await prisma.siparisKalem.deleteMany({ where: { siparisId: { in: ids } } });
+          await prisma.siparis.deleteMany({ where: { id: { in: ids } } });
+        }
+        await prisma.odeme.deleteMany({ where: { masaId: siparis.masaId } });
+        await prisma.masa.update({
+          where: { id: siparis.masaId },
+          data: { durum: "BOS" },
+        });
+
+        if (io) {
+          io.emit("masa:guncelle", { masaId: siparis.masaId, durum: "BOS" });
+        }
+      }
+    }
+
     return NextResponse.json(siparis);
   } catch (error) {
     console.error("Sipariş güncellenirken hata:", error);
-    return NextResponse.json(
-      { hata: "Sipariş güncellenemedi" },
-      { status: 500 }
-    );
+    return NextResponse.json({ hata: "Sipariş güncellenemedi" }, { status: 500 });
   }
 }

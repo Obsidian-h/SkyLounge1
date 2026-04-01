@@ -153,15 +153,25 @@ export default function HesapDetay({
                         </li>
                       ))}
                     </ul>
-                    {sonraki && onDurumDegistir && (
-                      <button
-                        onClick={() =>
-                          onDurumDegistir(siparis.id, sonraki)
-                        }
-                        className="mt-2 w-full rounded-lg bg-gray-50 px-3 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100"
-                      >
-                        Hazır ✓
-                      </button>
+                    {onDurumDegistir && (
+                      <div className="mt-2 flex gap-2">
+                        {sonraki && (
+                          <button
+                            onClick={() => onDurumDegistir(siparis.id, sonraki)}
+                            className="flex-1 rounded-lg bg-gray-50 px-3 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100"
+                          >
+                            Hazır ✓
+                          </button>
+                        )}
+                        {siparis.durum !== "TESLIM" && (
+                          <button
+                            onClick={() => onDurumDegistir(siparis.id, "IPTAL" as SiparisDurum)}
+                            className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-100"
+                          >
+                            İptal
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
                 );
