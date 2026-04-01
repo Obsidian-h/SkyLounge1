@@ -19,36 +19,37 @@ export default function KasaMasaPage() {
   const [odemeModalAcik, setOdemeModalAcik] = useState(false);
   const [transferModalAcik, setTransferModalAcik] = useState(false);
   const [masalar, setMasalar] = useState<Masa[]>([]);
+  const [kapatildi, setKapatildi] = useState(false);
 
   const yukle = useCallback(async () => {
     try {
       const res = await fetch(`/api/masalar/${masaId}`);
       if (res.ok) {
         const data = await res.json();
-        // Masa kapandıysa (ödeme sonrası BOS) → kasa'ya dön
-        if (data.durum === "BOS" && data.siparislar?.length === 0) {
-          router.push(`/garson/masa/${masaId}`);
+        // Ödeme sonrası masa kapandıysa
+        if (data.durum === "BOS" && kapatildi) {
+          toast("Masa kapatıldı", "success");
+          router.push("/kasa");
           return;
         }
         setMasaDetay(data);
       } else {
-        toast("Masa bilgisi alinamadi", "error");
+        toast("Masa bilgisi alınamadı", "error");
         router.push("/kasa");
       }
     } catch {
-      toast("Baglanti hatasi", "error");
+      toast("Bağlantı hatası", "error");
       router.push("/kasa");
     } finally {
       setYukleniyor(false);
     }
-  }, [masaId, router]);
+  }, [masaId, router, kapatildi]);
 
   useEffect(() => {
     yukle();
-    fetch("/api/masalar").then(r => r.json()).then(setMasalar).catch(() => {});
+    fetch("/api/masalar").then((r) => r.json()).then(setMasalar).catch(() => {});
   }, [yukle]);
 
-  // Calculate remaining amount for payment modal
   const kalanTutar = masaDetay
     ? (() => {
         let toplam = 0;
@@ -65,7 +66,6 @@ export default function KasaMasaPage() {
       })()
     : 0;
 
-  // Handle siparis status change
   const durumDegistir = useCallback(
     async (siparisId: number, yeniDurum: SiparisDurum) => {
       try {
@@ -74,20 +74,23 @@ export default function KasaMasaPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ durum: yeniDurum }),
         });
-
         if (res.ok) {
-          // Reload masa detail to get fresh data
           await yukle();
         } else {
           const data = await res.json();
-          toast(data.hata || "Durum guncellenemedi", "error");
+          toast(data.hata || "Durum güncellenemedi", "error");
         }
       } catch {
-        toast("Baglanti hatasi", "error");
+        toast("Bağlantı hatası", "error");
       }
     },
     [yukle]
   );
+
+  const odemeYapildi = useCallback(async () => {
+    setKapatildi(true);
+    await yukle();
+  }, [yukle]);
 
   if (yukleniyor) {
     return <Spinner className="py-20" boyut="lg" />;
@@ -95,26 +98,18 @@ export default function KasaMasaPage() {
 
   if (!masaDetay) return null;
 
+  const bosMasa = masaDetay.siparislar.length === 0 && masaDetay.odemeler.length === 0;
+
   return (
     <div className="mx-auto max-w-lg">
-      {/* Back button */}
+      {/* Header */}
       <div className="mb-4 flex items-center gap-3">
         <button
           onClick={() => router.push("/kasa")}
           className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
         >
-          <svg
-            className="h-5 w-5"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M15 19l-7-7 7-7"
-            />
+          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
           </svg>
         </button>
         <h2 className="text-lg font-semibold text-gray-900">
@@ -122,17 +117,17 @@ export default function KasaMasaPage() {
         </h2>
         <div className="ml-auto flex gap-2">
           <button
-            onClick={() => router.push(`/garson/masa/${masaId}`)}
+            onClick={() => router.push(`/kasa/masa/${masaId}/siparis`)}
             className="rounded-lg bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-600 hover:bg-emerald-100"
           >
-            + Sipariş Ekle
+            + Sipariş
           </button>
           {masaDetay.siparislar.length > 0 && (
             <button
               onClick={() => setTransferModalAcik(true)}
               className="rounded-lg px-3 py-1.5 text-sm font-medium text-amber-600 hover:bg-amber-50"
             >
-              Masa Taşı
+              Taşı
             </button>
           )}
         </div>
@@ -145,22 +140,30 @@ export default function KasaMasaPage() {
         onDurumDegistir={durumDegistir}
       />
 
-      {/* Odeme modal */}
+      {/* Boş masa mesajında sipariş yönlendirme */}
+      {bosMasa && (
+        <button
+          onClick={() => router.push(`/kasa/masa/${masaId}/siparis`)}
+          className="mt-4 w-full rounded-xl bg-emerald-500 py-3 text-center font-medium text-white hover:bg-emerald-600"
+        >
+          Sipariş Ver
+        </button>
+      )}
+
       <OdemeModal
         acik={odemeModalAcik}
         kapat={() => setOdemeModalAcik(false)}
         masaId={masaId}
         kalanTutar={kalanTutar}
-        onOdemeYapildi={yukle}
+        onOdemeYapildi={odemeYapildi}
       />
 
-      {/* Transfer modal */}
       <MasaTransferModal
         acik={transferModalAcik}
         kapat={() => setTransferModalAcik(false)}
         kaynakMasaId={masaId}
         kaynakMasaNo={masaDetay.no}
-        masalar={masalar.filter(m => m.id !== masaId)}
+        masalar={masalar.filter((m) => m.id !== masaId)}
         onTransfer={() => {
           toast("Masa taşındı!", "success");
           router.push("/kasa");
