@@ -1,4 +1,4 @@
-const CACHE_NAME = "skyline-v1";
+const CACHE_NAME = "skyline-v2";
 const STATIC_ASSETS = [
   "/",
   "/manifest.json",
