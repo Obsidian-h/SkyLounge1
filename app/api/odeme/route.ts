@@ -1,0 +1,87 @@
+import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/db";
+import { yetkiKontrol } from "@/lib/auth";
+import { getIO } from "@/lib/get-io";
+import { Decimal } from "@prisma/client/runtime/library";
+
+export async function POST(req: NextRequest) {
+  const k = await yetkiKontrol(["KASA", "ADMIN"]);
+  if (!k) return NextResponse.json({ hata: "Yetkisiz" }, { status: 401 });
+  const { masaId, tip, tutar } = await req.json();
+  if (!masaId || !tip || !["NAKIT", "KART", "IKRAM"].includes(tip))
+    return NextResponse.json({ hata: "masaId ve ödeme tipi gerekli" }, { status: 400 });
+
+  let odemeTutar = tip === "IKRAM" ? 0 : tutar;
+  if (tip !== "IKRAM" && (!odemeTutar || odemeTutar <= 0))
+    return NextResponse.json({ hata: "Geçerli tutar gerekli" }, { status: 400 });
+
+  try {
+    const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const masa = await tx.masa.findUnique({ where: { id: masaId } });
+      if (!masa) throw new Error("Masa bulunamadı");
+      if (masa.durum === "BOS") throw new Error("Masa boş");
+
+      const siparisler = await tx.siparis.findMany({
+        where: { masaId, durum: { not: "IPTAL" } },
+        include: { kalemler: { include: { urun: true } } },
+      });
+
+      let toplamTutar = new Decimal(0);
+      for (const s of siparisler) for (const x of s.kalemler) toplamTutar = toplamTutar.add(new Decimal(x.birimFiyat).mul(x.adet));
+
+      const odemeler = await tx.odeme.findMany({ where: { masaId } });
+      let oncekiOdenen = new Decimal(0);
+      for (const o of odemeler) oncekiOdenen = oncekiOdenen.add(new Decimal(o.tutar));
+
+      // İkram: kalan tutar
+      if (tip === "IKRAM") {
+        odemeTutar = Math.max(0, toplamTutar.sub(oncekiOdenen).toNumber());
+      }
+
+      // Fazla ödeme kontrolü
+      if (tip !== "IKRAM") {
+        const kalan = toplamTutar.sub(oncekiOdenen);
+        if (new Decimal(odemeTutar).gt(kalan)) throw new Error("Tutar kalan miktardan fazla olamaz");
+      }
+
+      // Detay kaydet
+      const kalemler = await tx.siparisKalem.findMany({
+        where: { siparisId: { in: siparisler.map(s => s.id) } },
+        include: { urun: { select: { ad: true } } },
+      });
+      const detay = kalemler.map(x => `${x.adet}x ${x.urun.ad}`).join(", ");
+
+      const odeme = await tx.odeme.create({
+        data: { masaId, kullaniciId: k.id, tip, tutar: new Decimal(odemeTutar), detay },
+        include: { masa: true },
+      });
+
+      const toplamOdenen = oncekiOdenen.add(new Decimal(odemeTutar));
+      const tamamen = tip === "IKRAM" || toplamOdenen.gte(toplamTutar);
+
+      let guncelMasa = odeme.masa;
+      if (tamamen) {
+        const sipIds = siparisler.map(s => s.id);
+        if (sipIds.length) {
+          await tx.siparisKalem.deleteMany({ where: { siparisId: { in: sipIds } } });
+          await tx.siparis.deleteMany({ where: { id: { in: sipIds } } });
+        }
+        await tx.odeme.deleteMany({ where: { masaId } });
+        guncelMasa = await tx.masa.update({ where: { id: masaId }, data: { durum: "BOS" } });
+      }
+
+      return { guncelMasa, tamamen };
+    });
+
+    const io = getIO();
+    if (io) {
+      io.to("room:kasa").emit("odeme:yapildi", { masaId: result.guncelMasa.id, tutar: odemeTutar, tip });
+      io.emit("masa:guncelle", { masaId: result.guncelMasa.id, durum: result.guncelMasa.durum });
+    }
+    return NextResponse.json({ basarili: true, tamamen: result.tamamen }, { status: 201 });
+  } catch (e) {
+    console.error("Ödeme hatası:", e);
+    return NextResponse.json({ hata: e instanceof Error ? e.message : "Ödeme yapılamadı" }, { status: 400 });
+  }
+}

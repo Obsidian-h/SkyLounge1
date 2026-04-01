@@ -1,0 +1,117 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Rol {
+  GARSON
+  KASA
+  ADMIN
+}
+
+enum MasaDurum {
+  BOS
+  DOLU
+}
+
+enum SiparisDurum {
+  BEKLIYOR
+  HAZIR
+  TESLIM
+  IPTAL
+}
+
+enum OdemeTip {
+  NAKIT
+  KART
+  IKRAM
+}
+
+model Kullanici {
+  id        Int      @id @default(autoincrement())
+  ad        String
+  pin       String
+  rol       Rol
+  aktif     Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  siparislar Siparis[]
+  odemeler   Odeme[]
+}
+
+model Kategori {
+  id    Int     @id @default(autoincrement())
+  ad    String  @unique
+  sira  Int     @default(0)
+  aktif Boolean @default(true)
+
+  urunler Urun[]
+}
+
+model Urun {
+  id           Int     @id @default(autoincrement())
+  ad           String
+  fiyat        Decimal @db.Decimal(10, 2)
+  kategoriId   Int
+  aktif        Boolean @default(true)
+  sira         Int     @default(0)
+
+  kategori      Kategori       @relation(fields: [kategoriId], references: [id])
+  siparisKalem  SiparisKalem[]
+}
+
+model Masa {
+  id    Int      @id @default(autoincrement())
+  no    Int      @unique
+  durum MasaDurum @default(BOS)
+
+  siparislar Siparis[]
+  odemeler   Odeme[]
+}
+
+model Siparis {
+  id          Int          @id @default(autoincrement())
+  masaId      Int
+  kullaniciId Int
+  durum       SiparisDurum @default(BEKLIYOR)
+  createdAt   DateTime     @default(now())
+
+  masa      Masa           @relation(fields: [masaId], references: [id])
+  kullanici Kullanici      @relation(fields: [kullaniciId], references: [id])
+  kalemler  SiparisKalem[]
+}
+
+model SiparisKalem {
+  id         Int     @id @default(autoincrement())
+  siparisId  Int
+  urunId     Int
+  adet       Int
+  not        String?
+  birimFiyat Decimal @db.Decimal(10, 2)
+
+  siparis Siparis @relation(fields: [siparisId], references: [id])
+  urun    Urun    @relation(fields: [urunId], references: [id])
+}
+
+model Odeme {
+  id          Int      @id @default(autoincrement())
+  masaId      Int
+  kullaniciId Int
+  tip         OdemeTip
+  tutar       Decimal  @db.Decimal(10, 2)
+  detay       String?
+  createdAt   DateTime @default(now())
+
+  masa      Masa      @relation(fields: [masaId], references: [id])
+  kullanici Kullanici @relation(fields: [kullaniciId], references: [id])
+}
+
+model Ayar {
+  id      Int    @id @default(autoincrement())
+  anahtar String @unique
+  deger   String
+}
