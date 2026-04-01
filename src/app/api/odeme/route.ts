@@ -80,6 +80,7 @@ export async function POST(req: NextRequest) {
       const toplamOdenen = oncekiOdenen.add(new Decimal(odemeTutar));
       const tamamenOdendi = tip === "IKRAM" || toplamOdenen.gte(toplamTutar);
 
+
       let guncelMasa = odeme.masa;
 
       if (tamamenOdendi) {
