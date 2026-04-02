@@ -70,7 +70,7 @@ export async function GET(req: NextRequest) {
   const masaBazli = Array.from(masaMap.values()).map(m => ({ ...m, toplam: m.toplam.toNumber() })).sort((a, b) => b.toplam - a.toplam);
 
   // --- ÖDEME TİPLERİ (OdemeKayit'ten — doğru kaynak) ---
-  const tipToplam = { NAKIT: new Decimal(0), KART: new Decimal(0), IKRAM: new Decimal(0) };
+  const tipToplam = { NAKIT: new Decimal(0), KART: new Decimal(0), IKRAM: new Decimal(0), DUZLEME: new Decimal(0) };
   let odemeSayisi = 0;
   let genelCiro = new Decimal(0);
   for (const o of odemelerKayit) {
@@ -89,7 +89,7 @@ export async function GET(req: NextRequest) {
     genelToplam: genelCiro.toNumber(),
     genelAdet,
     odemeSayisi,
-    odemeTipleri: { NAKIT: tipToplam.NAKIT.toNumber(), KART: tipToplam.KART.toNumber(), IKRAM: tipToplam.IKRAM.toNumber() },
+    odemeTipleri: { NAKIT: tipToplam.NAKIT.toNumber(), KART: tipToplam.KART.toNumber(), IKRAM: tipToplam.IKRAM.toNumber(), DUZLEME: tipToplam.DUZLEME.toNumber() },
     urunBazli,
     kategoriBazli,
     garsonBazli,
