@@ -287,12 +287,12 @@ export default function KasaMasaPage() {
     finally { setOdemeYukleniyor(false); setTasimaAcik(false); setTasimaUrunId(null); setTopluTasima(false); }
   };
 
-  // Fiyat değiştir başlat
+  // Fiyat değiştir başlat — ekstra tutar ekle/çıkar modu
+  const [fiyatEksi, setFiyatEksi] = useState(false); // true = çıkar, false = ekle
   const fiyatDegistirBaslat = (urunId: number) => {
-    const kalem = kalemler.find(k => k.urunId === urunId);
-    if (!kalem) return;
     setFiyatUrunId(urunId);
-    setFiyatDeger(kalem.birim.toFixed(0));
+    setFiyatDeger("");
+    setFiyatEksi(false);
     setFiyatAcik(true);
     setAksiyonUrunId(null);
   };
@@ -300,10 +300,11 @@ export default function KasaMasaPage() {
   // Fiyat değiştir uygula
   const fiyatDegistirUygula = async () => {
     if (!fiyatUrunId) return;
-    const yeniFiyat = parseFloat(fiyatDeger);
-    if (isNaN(yeniFiyat) || yeniFiyat < 0) { setBildirim("Geçersiz fiyat"); return; }
     const kalem = kalemler.find(k => k.urunId === fiyatUrunId);
     if (!kalem) return;
+    const ekstra = parseFloat(fiyatDeger) || 0;
+    if (ekstra <= 0) { setBildirim("Geçerli tutar girin"); return; }
+    const yeniFiyat = fiyatEksi ? Math.max(0, kalem.birim - ekstra) : kalem.birim + ekstra;
     setOdemeYukleniyor(true);
     try {
       const res = await fetch(`/api/masalar/${masaId}/kalem`, {
@@ -619,25 +620,53 @@ export default function KasaMasaPage() {
         </div>
       )}
 
-      {/* Fiyat Değiştirme Modal */}
+      {/* Fiyat Değiştirme Modal — Ekstra Tutar Ekle/Çıkar */}
       {fiyatAcik && fiyatUrunId && (() => {
         const fiyatKalem = kalemler.find(k => k.urunId === fiyatUrunId);
-        const fiyatFark = fiyatKalem && fiyatDeger ? (parseFloat(fiyatDeger) - fiyatKalem.birim) * fiyatKalem.toplamAdet : 0;
+        const ekstra = parseFloat(fiyatDeger) || 0;
+        const yeniFiyat = fiyatKalem ? (fiyatEksi ? Math.max(0, fiyatKalem.birim - ekstra) : fiyatKalem.birim + ekstra) : 0;
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setFiyatAcik(false)}>
             <div className="w-full max-w-sm rounded-2xl bg-[#1a1a2e] p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
-              <h3 className="text-lg font-black text-white text-center">💰 Fiyat Değiştir</h3>
+              <h3 className="text-lg font-black text-white text-center">💰 Fiyat Güncelle</h3>
               <p className="text-center text-sm text-gray-400">
-                {fiyatKalem?.ad} · Mevcut: <span className="text-white font-bold">{fiyatKalem?.birim.toFixed(0)}₺</span>
+                {fiyatKalem?.ad} · <span className="text-white font-bold">{fiyatKalem?.birim.toFixed(0)}₺</span>
               </p>
 
-              <Numpad deger={fiyatDeger} onChange={setFiyatDeger} />
+              {/* Ekle / Çıkar toggle */}
+              <div className="grid grid-cols-2 gap-2">
+                <button onClick={() => setFiyatEksi(false)}
+                  className={`rounded-xl py-3 text-base font-black transition-all active:scale-95 ${
+                    !fiyatEksi ? "bg-emerald-500/25 text-emerald-400 border-2 border-emerald-500/40" : "bg-white/5 text-gray-400 border-2 border-transparent"
+                  }`}>
+                  ➕ Ekle
+                </button>
+                <button onClick={() => setFiyatEksi(true)}
+                  className={`rounded-xl py-3 text-base font-black transition-all active:scale-95 ${
+                    fiyatEksi ? "bg-red-500/25 text-red-400 border-2 border-red-500/40" : "bg-white/5 text-gray-400 border-2 border-transparent"
+                  }`}>
+                  ➖ Çıkar
+                </button>
+              </div>
 
-              {fiyatDeger && fiyatKalem && parseFloat(fiyatDeger) !== fiyatKalem.birim && (
-                <p className="text-center text-sm text-purple-400 font-medium">
-                  {fiyatKalem.birim.toFixed(0)}₺ → {parseFloat(fiyatDeger).toFixed(0)}₺
-                  <span className={fiyatFark > 0 ? "text-red-400" : "text-emerald-400"}> ({fiyatFark > 0 ? "+" : ""}{fiyatFark.toFixed(0)}₺)</span>
-                </p>
+              <Numpad
+                deger={fiyatDeger}
+                onChange={setFiyatDeger}
+                placeholder="0"
+                altBilgi={ekstra > 0 ? `${fiyatEksi ? "-" : "+"}${ekstra.toFixed(0)}₺ ekstra` : "Ekstra tutarı girin"}
+              />
+
+              {ekstra > 0 && fiyatKalem && (
+                <div className="rounded-xl bg-white/[0.04] p-3 text-center">
+                  <p className="text-sm text-gray-400">
+                    {fiyatKalem.birim.toFixed(0)}₺ {fiyatEksi ? "−" : "+"} {ekstra.toFixed(0)}₺ = <span className="text-white font-black text-lg">{yeniFiyat.toFixed(0)}₺</span>
+                  </p>
+                  {fiyatKalem.toplamAdet > 1 && (
+                    <p className="text-xs text-gray-500 mt-1">
+                      {fiyatKalem.toplamAdet} adet × {yeniFiyat.toFixed(0)}₺ = {(yeniFiyat * fiyatKalem.toplamAdet).toFixed(0)}₺
+                    </p>
+                  )}
+                </div>
               )}
 
               <div className="grid grid-cols-2 gap-2">
@@ -645,7 +674,7 @@ export default function KasaMasaPage() {
                   className="rounded-xl bg-white/5 py-3.5 text-base font-bold text-gray-400 hover:bg-white/10 active:scale-95 transition-all">
                   İptal
                 </button>
-                <button onClick={fiyatDegistirUygula} disabled={odemeYukleniyor || !fiyatDeger || parseFloat(fiyatDeger) < 0}
+                <button onClick={fiyatDegistirUygula} disabled={odemeYukleniyor || ekstra <= 0}
                   className="rounded-xl bg-purple-500/20 py-3.5 text-base font-black text-purple-400 hover:bg-purple-500/30 active:scale-95 transition-all disabled:opacity-30">
                   💰 Uygula
                 </button>
