@@ -40,11 +40,9 @@ export async function POST(req: NextRequest) {
       // İkram: tutar gönderilmişse onu kullan (ürün ikramı), yoksa kalan tamamı
       if (tip === "IKRAM") {
         if (odemeTutar > 0) {
-          // Ürün bazlı ikram — gönderilen tutar
           const kalanT = toplamTutar.sub(oncekiOdenen);
           odemeTutar = Math.min(odemeTutar, kalanT.toNumber());
         } else {
-          // Tüm kalan ikram
           odemeTutar = Math.max(0, toplamTutar.sub(oncekiOdenen).toNumber());
         }
       }
@@ -55,16 +53,25 @@ export async function POST(req: NextRequest) {
         if (new Decimal(odemeTutar).gt(kalan)) throw new Error("Tutar kalan miktardan fazla olamaz");
       }
 
-      // Detay kaydet
-      const kalemler = await tx.siparisKalem.findMany({
-        where: { siparisId: { in: siparisler.map(s => s.id) } },
-        include: { urun: { select: { ad: true } } },
-      });
-      const detay = kalemler.map(x => `${x.adet}x ${x.urun.ad}`).join(", ");
+      // Detay
+      const tumKalemler = siparisler.flatMap(s => s.kalemler);
+      const detay = tumKalemler.map(x => `${x.adet}x ${x.urun.ad}`).join(", ");
 
+      // Ödeme oluştur (geçici — masa kapanınca silinecek)
       const odeme = await tx.odeme.create({
         data: { masaId, kullaniciId: k.id, tip, tutar: new Decimal(odemeTutar), detay },
         include: { masa: true },
+      });
+
+      // Kalıcı ödeme kaydı (raporlama için — asla silinmez)
+      await tx.odemeKayit.create({
+        data: {
+          masaNo: masa.no,
+          tip,
+          tutar: new Decimal(odemeTutar),
+          kasaAd: k.ad,
+          detay,
+        },
       });
 
       const toplamOdenen = oncekiOdenen.add(new Decimal(odemeTutar));
@@ -72,7 +79,7 @@ export async function POST(req: NextRequest) {
 
       let guncelMasa = odeme.masa;
       if (tamamen) {
-        // Satış kayıtlarını oluştur (raporlama için)
+        // Kalıcı satış kayıtları (ürün bazlı — asla silinmez)
         for (const s of siparisler) {
           for (const x of s.kalemler) {
             await tx.satisKayit.create({
@@ -84,13 +91,12 @@ export async function POST(req: NextRequest) {
                 birimFiyat: x.birimFiyat,
                 toplam: new Decimal(x.birimFiyat).mul(x.adet),
                 garsonAd: s.kullanici?.ad || "",
-                odemeTip: tip,
               },
             });
           }
         }
 
-        // Temizle
+        // Geçici verileri temizle
         const sipIds = siparisler.map(s => s.id);
         if (sipIds.length) {
           await tx.siparisKalem.deleteMany({ where: { siparisId: { in: sipIds } } });

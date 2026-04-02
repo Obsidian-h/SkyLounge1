@@ -2,18 +2,20 @@
 
 import { useState, useEffect, useCallback } from "react";
 
-interface OdemeKayit { id: number; tip: string; tutar: string; detay: string | null; createdAt: string; masa: { no: number }; kullanici: { ad: string }; }
 interface UrunSatis { ad: string; kategori: string; adet: number; toplam: number; }
 interface KategoriSatis { ad: string; adet: number; toplam: number; }
 interface GarsonSatis { ad: string; siparisSayisi: number; toplam: number; }
 interface SaatSatis { saat: number; adet: number; toplam: number; }
 interface MasaSatis { masaNo: number; adet: number; toplam: number; }
 
+interface OdemeKayitItem { id: number; masaNo: number; tip: string; tutar: number; kasaAd: string; detay: string | null; createdAt: string; }
+
 interface DetayRapor {
   genelToplam: number; genelAdet: number; odemeSayisi: number;
   odemeTipleri: { NAKIT: number; KART: number; IKRAM: number };
   urunBazli: UrunSatis[]; kategoriBazli: KategoriSatis[];
   garsonBazli: GarsonSatis[]; saatBazli: SaatSatis[]; masaBazli: MasaSatis[];
+  sonOdemeler: OdemeKayitItem[];
 }
 
 interface OzetRapor { toplamOdeme: number; toplamTutar: number; odemeTipleri: { NAKIT: number; KART: number; IKRAM: number }; }
@@ -38,7 +40,6 @@ export default function RaporlarPage() {
   const [tarih, setTarih] = useState(new Date().toISOString().split("T")[0]);
   const [sekme, setSekme] = useState<Sekme>("ozet");
   const [detay, setDetay] = useState<DetayRapor | null>(null);
-  const [odemeler, setOdemeler] = useState<OdemeKayit[]>([]);
   const [yukleniyor, setYukleniyor] = useState(true);
 
   const yukle = useCallback(async () => {
@@ -46,26 +47,8 @@ export default function RaporlarPage() {
     try {
       const { bas, bit } = tarihAraligi(periyot, tarih);
 
-      const [dRes, oRes] = await Promise.all([
-        fetch(`/api/raporlar/detay?bas=${bas}&bit=${bit}`),
-        fetch(`/api/odeme/gecmis?tarih=${bas}`),
-      ]);
-
+      const dRes = await fetch(`/api/raporlar/detay?bas=${bas}&bit=${bit}`);
       if (dRes.ok) setDetay(await dRes.json());
-
-      if (oRes.ok) {
-        if (periyot !== "bugun") {
-          const tum: OdemeKayit[] = [];
-          const d2 = new Date(bas); const son2 = new Date(bit);
-          while (d2 <= son2) {
-            const t = d2.toISOString().split("T")[0];
-            const or2 = await fetch(`/api/odeme/gecmis?tarih=${t}`);
-            if (or2.ok) tum.push(...(await or2.json()));
-            d2.setDate(d2.getDate() + 1);
-          }
-          setOdemeler(tum);
-        } else { setOdemeler(await oRes.json()); }
-      }
     } catch (e) { console.error(e); }
     finally { setYukleniyor(false); }
   }, [periyot, tarih]);
@@ -282,26 +265,28 @@ export default function RaporlarPage() {
           )}
 
           {/* ÖDEMELER */}
-          {sekme === "odemeler" && (
+          {sekme === "odemeler" && detay && (
             <div className="rounded-2xl bg-white/[0.04] border border-white/5 overflow-hidden">
-              {odemeler.length === 0 ? <p className="px-4 py-12 text-center text-gray-600">Ödeme kaydı yok</p> : (
+              {detay.sonOdemeler.length === 0 ? <p className="px-4 py-12 text-center text-gray-600">Ödeme kaydı yok</p> : (
                 <div className="max-h-[60vh] overflow-y-auto">
                   <table className="w-full text-sm">
                     <thead className="sticky top-0 bg-[#0f0f1a]"><tr className="text-xs text-gray-500 border-b border-white/5">
                       <th className="px-4 py-2 text-left font-medium">Tarih</th>
                       <th className="px-4 py-2 text-left font-medium">Masa</th>
+                      <th className="px-4 py-2 text-left font-medium">Kasa</th>
                       <th className="px-4 py-2 text-left font-medium">Tip</th>
                       <th className="px-4 py-2 text-left font-medium">Detay</th>
                       <th className="px-4 py-2 text-right font-medium">Tutar</th>
                     </tr></thead>
                     <tbody>
-                      {odemeler.map((o, i) => (
+                      {detay.sonOdemeler.map((o, i) => (
                         <tr key={o.id} className={`border-b border-white/[0.03] ${i % 2 === 1 ? "bg-white/[0.02]" : ""}`}>
                           <td className="px-4 py-2.5 text-gray-400">{tarihF(o.createdAt)} {saatF(o.createdAt)}</td>
-                          <td className="px-4 py-2.5 font-bold text-white">M{o.masa?.no}</td>
+                          <td className="px-4 py-2.5 font-bold text-white">M{o.masaNo}</td>
+                          <td className="px-4 py-2.5 text-gray-500">{o.kasaAd}</td>
                           <td className={`px-4 py-2.5 font-bold ${o.tip === "NAKIT" ? "text-emerald-400" : o.tip === "KART" ? "text-blue-400" : "text-amber-400"}`}>{o.tip}</td>
                           <td className="px-4 py-2.5 text-gray-500 text-xs max-w-[250px] truncate">{o.detay || "—"}</td>
-                          <td className="px-4 py-2.5 text-right font-bold text-white">{Number(o.tutar).toFixed(0)} ₺</td>
+                          <td className="px-4 py-2.5 text-right font-bold text-white">{o.tutar.toFixed(0)} ₺</td>
                         </tr>
                       ))}
                     </tbody>

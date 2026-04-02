@@ -119,7 +119,16 @@ model SatisKayit {
   birimFiyat  Decimal  @db.Decimal(10, 2)
   toplam      Decimal  @db.Decimal(10, 2)
   garsonAd    String
-  odemeTip    String
+  createdAt   DateTime @default(now())
+}
+
+model OdemeKayit {
+  id          Int      @id @default(autoincrement())
+  masaNo      Int
+  tip         OdemeTip
+  tutar       Decimal  @db.Decimal(10, 2)
+  kasaAd      String
+  detay       String?
   createdAt   DateTime @default(now())
 }
 
