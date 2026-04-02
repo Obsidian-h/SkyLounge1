@@ -24,7 +24,10 @@ export async function POST(req: NextRequest) {
 
       const siparisler = await tx.siparis.findMany({
         where: { masaId, durum: { not: "IPTAL" } },
-        include: { kalemler: { include: { urun: true } } },
+        include: {
+          kalemler: { include: { urun: { include: { kategori: true } } } },
+          kullanici: { select: { ad: true } },
+        },
       });
 
       let toplamTutar = new Decimal(0);
@@ -69,6 +72,25 @@ export async function POST(req: NextRequest) {
 
       let guncelMasa = odeme.masa;
       if (tamamen) {
+        // Satış kayıtlarını oluştur (raporlama için)
+        for (const s of siparisler) {
+          for (const x of s.kalemler) {
+            await tx.satisKayit.create({
+              data: {
+                masaNo: masa.no,
+                urunAd: x.urun.ad,
+                kategoriAd: x.urun.kategori?.ad || "",
+                adet: x.adet,
+                birimFiyat: x.birimFiyat,
+                toplam: new Decimal(x.birimFiyat).mul(x.adet),
+                garsonAd: s.kullanici?.ad || "",
+                odemeTip: tip,
+              },
+            });
+          }
+        }
+
+        // Temizle
         const sipIds = siparisler.map(s => s.id);
         if (sipIds.length) {
           await tx.siparisKalem.deleteMany({ where: { siparisId: { in: sipIds } } });

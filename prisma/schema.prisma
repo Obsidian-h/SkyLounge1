@@ -110,6 +110,19 @@ model Odeme {
   kullanici Kullanici @relation(fields: [kullaniciId], references: [id])
 }
 
+model SatisKayit {
+  id          Int      @id @default(autoincrement())
+  masaNo      Int
+  urunAd      String
+  kategoriAd  String
+  adet        Int
+  birimFiyat  Decimal  @db.Decimal(10, 2)
+  toplam      Decimal  @db.Decimal(10, 2)
+  garsonAd    String
+  odemeTip    String
+  createdAt   DateTime @default(now())
+}
+
 model Ayar {
   id      Int    @id @default(autoincrement())
   anahtar String @unique
