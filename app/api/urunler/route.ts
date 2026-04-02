@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { yetkiKontrol } from "@/lib/auth";
-import { parseIntSafe } from "@/lib/utils";
+import { parseIntSafe, parseBody } from "@/lib/utils";
 
 export async function GET(req: NextRequest) {
   const k = await yetkiKontrol(["GARSON", "KASA", "ADMIN"]);
@@ -20,8 +20,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const k = await yetkiKontrol(["ADMIN"]);
   if (!k) return NextResponse.json({ hata: "Yetkisiz" }, { status: 401 });
-  const { ad, fiyat, kategoriId, sira } = await req.json();
-  if (!ad || fiyat === undefined || !kategoriId) return NextResponse.json({ hata: "Ad, fiyat, kategoriId gerekli" }, { status: 400 });
-  const urun = await prisma.urun.create({ data: { ad, fiyat, kategoriId, sira: sira ?? 0 }, include: { kategori: true } });
+  const { data: body, error } = await parseBody<{ ad?: string; fiyat?: number; kategoriId?: number; sira?: number }>(req);
+  if (error) return error;
+  if (!body.ad || body.fiyat === undefined || !body.kategoriId) return NextResponse.json({ hata: "Ad, fiyat, kategoriId gerekli" }, { status: 400 });
+  const urun = await prisma.urun.create({ data: { ad: body.ad, fiyat: body.fiyat, kategoriId: body.kategoriId, sira: body.sira ?? 0 }, include: { kategori: true } });
   return NextResponse.json(urun, { status: 201 });
 }

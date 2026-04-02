@@ -21,9 +21,10 @@ services:
     restart: unless-stopped
     ports:
       - "3001:3000"
+    env_file:
+      - .env.production
     environment:
-      DATABASE_URL: postgresql://skyline:skyline123@db:5432/skyline
-      JWT_SECRET: skyline-kafe-gizli-anahtar-prod-2024
+      DATABASE_URL: postgresql://skyline:${POSTGRES_PASSWORD:-skyline123}@db:5432/skyline
       PORT: "3000"
     depends_on:
       db:

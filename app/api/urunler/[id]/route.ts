@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { yetkiKontrol } from "@/lib/auth";
-import { parseIntSafe } from "@/lib/utils";
+import { parseIntSafe, parseBody } from "@/lib/utils";
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const k = await yetkiKontrol(["ADMIN"]);
   if (!k) return NextResponse.json({ hata: "Yetkisiz" }, { status: 401 });
   const id = parseIntSafe((await params).id);
   if (!id) return NextResponse.json({ hata: "Geçersiz ID" }, { status: 400 });
-  const body = await req.json();
+  const { data: body, error } = await parseBody(req);
+  if (error) return error;
   const data: Record<string, unknown> = {};
   if (body.ad !== undefined) data.ad = body.ad;
   if (body.fiyat !== undefined) data.fiyat = body.fiyat;

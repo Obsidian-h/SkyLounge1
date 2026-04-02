@@ -3,14 +3,16 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { yetkiKontrol } from "@/lib/auth";
 import { getIO } from "@/lib/get-io";
-import { parseIntSafe } from "@/lib/utils";
+import { parseIntSafe, parseBody } from "@/lib/utils";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const k = await yetkiKontrol(["KASA", "ADMIN"]);
   if (!k) return NextResponse.json({ hata: "Yetkisiz" }, { status: 401 });
   const kaynakId = parseIntSafe((await params).id);
   if (!kaynakId) return NextResponse.json({ hata: "Geçersiz ID" }, { status: 400 });
-  const { hedefMasaId } = await req.json();
+  const { data: body, error } = await parseBody<{ hedefMasaId?: number }>(req);
+  if (error) return error;
+  const { hedefMasaId } = body;
   if (!hedefMasaId || kaynakId === hedefMasaId) return NextResponse.json({ hata: "Geçerli hedef masa seçin" }, { status: 400 });
 
   try {

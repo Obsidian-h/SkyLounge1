@@ -4,8 +4,12 @@ import type { Server as HTTPServer } from "http";
 let io: SocketIOServer | null = null;
 
 export function initSocketServer(httpServer: HTTPServer) {
+  const allowedOrigins = process.env.CORS_ORIGIN
+    ? process.env.CORS_ORIGIN.split(",")
+    : ["https://skylounge.nixlab.ai"];
+
   io = new SocketIOServer(httpServer, {
-    cors: { origin: "*", methods: ["GET", "POST"] },
+    cors: { origin: allowedOrigins, methods: ["GET", "POST"] },
     path: "/api/socketio",
   });
 
@@ -19,9 +23,5 @@ export function initSocketServer(httpServer: HTTPServer) {
     });
   });
 
-  return io;
-}
-
-export function getIO() {
   return io;
 }

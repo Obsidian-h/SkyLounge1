@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { yetkiKontrol } from "@/lib/auth";
 import { getIO } from "@/lib/get-io";
-import { parseIntSafe } from "@/lib/utils";
+import { parseIntSafe, parseBody } from "@/lib/utils";
 
 export async function GET(req: NextRequest) {
   const k = await yetkiKontrol(["GARSON", "KASA", "ADMIN"]);
@@ -24,7 +24,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const k = await yetkiKontrol(["GARSON", "KASA", "ADMIN"]);
   if (!k) return NextResponse.json({ hata: "Yetkisiz" }, { status: 401 });
-  const { masaId, kalemler } = await req.json();
+  const { data: body, error } = await parseBody<{ masaId?: number; kalemler?: Array<{ urunId: number; adet: number; not?: string }> }>(req);
+  if (error) return error;
+  const { masaId, kalemler } = body;
   if (!masaId || !kalemler?.length) return NextResponse.json({ hata: "masaId ve kalemler gerekli" }, { status: 400 });
 
   const urunIds = kalemler.map((x: { urunId: number }) => x.urunId);

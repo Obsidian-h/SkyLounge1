@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { yetkiKontrol } from "@/lib/auth";
 import { getIO } from "@/lib/get-io";
-import { parseIntSafe } from "@/lib/utils";
+import { parseIntSafe, parseBody } from "@/lib/utils";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const k = await yetkiKontrol(["GARSON", "KASA", "ADMIN"]);
@@ -30,9 +30,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (!k) return NextResponse.json({ hata: "Yetkisiz" }, { status: 401 });
   const id = parseIntSafe((await params).id);
   if (!id) return NextResponse.json({ hata: "Geçersiz ID" }, { status: 400 });
-  const { durum } = await req.json();
-  if (!durum || !["BOS", "DOLU"].includes(durum)) return NextResponse.json({ hata: "Geçersiz durum" }, { status: 400 });
-  const masa = await prisma.masa.update({ where: { id }, data: { durum } });
+  const { data: body, error } = await parseBody<{ durum?: string }>(req);
+  if (error) return error;
+  if (!body.durum || !["BOS", "DOLU"].includes(body.durum)) return NextResponse.json({ hata: "Geçersiz durum" }, { status: 400 });
+  const masa = await prisma.masa.update({ where: { id }, data: { durum: body.durum as "BOS" | "DOLU" } });
   const io = getIO();
   if (io) io.emit("masa:guncelle", { masaId: masa.id, durum: masa.durum });
   return NextResponse.json(masa);

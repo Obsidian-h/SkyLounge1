@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "./db";
 import type { Rol } from "@prisma/client";
 
-const JWT_SECRET = process.env.JWT_SECRET || "fallback-secret";
+const JWT_SECRET: string = process.env.JWT_SECRET ?? (() => { throw new Error("JWT_SECRET environment variable is required"); })();
 const COOKIE = "skylounge-token";
 
 export type KullaniciBilgi = { id: number; ad: string; rol: Rol };
@@ -22,7 +22,7 @@ export function tokenOlustur(k: KullaniciBilgi): string {
 }
 
 export function tokenDogrula(token: string): KullaniciBilgi | null {
-  try { return jwt.verify(token, JWT_SECRET) as KullaniciBilgi; }
+  try { return jwt.verify(token, JWT_SECRET) as unknown as KullaniciBilgi; }
   catch { return null; }
 }
 

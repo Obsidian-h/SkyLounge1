@@ -1,12 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { pinIleGiris, tokenOlustur, COOKIE } from "@/lib/auth";
+import { rateLimit } from "@/lib/rate-limit";
+import { parseBody } from "@/lib/utils";
 
 export async function POST(req: NextRequest) {
   try {
-    const { pin } = await req.json();
-    if (!pin || typeof pin !== "string") return NextResponse.json({ hata: "PIN gerekli" }, { status: 400 });
+    const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+    const { allowed, retryAfterMs } = rateLimit(ip);
+    if (!allowed) {
+      return NextResponse.json(
+        { hata: `Çok fazla deneme. ${Math.ceil(retryAfterMs / 1000)} saniye sonra tekrar deneyin.` },
+        { status: 429 },
+      );
+    }
 
-    const k = await pinIleGiris(pin);
+    const { data: body, error } = await parseBody<{ pin?: string }>(req);
+    if (error) return error;
+    if (!body.pin || typeof body.pin !== "string") return NextResponse.json({ hata: "PIN gerekli" }, { status: 400 });
+
+    const k = await pinIleGiris(body.pin);
     if (!k) return NextResponse.json({ hata: "Geçersiz PIN" }, { status: 401 });
 
     const res = NextResponse.json({ basarili: true, kullanici: k });

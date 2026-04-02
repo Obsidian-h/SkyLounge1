@@ -3,17 +3,22 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { yetkiKontrol } from "@/lib/auth";
 import { getIO } from "@/lib/get-io";
+import { parseBody } from "@/lib/utils";
 import { Decimal } from "@prisma/client/runtime/library";
 
 export async function POST(req: NextRequest) {
   const k = await yetkiKontrol(["KASA", "ADMIN"]);
   if (!k) return NextResponse.json({ hata: "Yetkisiz" }, { status: 401 });
-  const { masaId, tip, tutar } = await req.json();
+  const { data: body, error } = await parseBody<{ masaId?: number; tip?: string; tutar?: number }>(req);
+  if (error) return error;
+  const { masaId, tip } = body;
   if (!masaId || !tip || !["NAKIT", "KART", "IKRAM"].includes(tip))
     return NextResponse.json({ hata: "masaId ve ödeme tipi gerekli" }, { status: 400 });
 
-  let odemeTutar = tutar || 0;
-  if (tip !== "IKRAM" && (!odemeTutar || odemeTutar <= 0))
+  const rawTutar = Number(body.tutar) || 0;
+  if (isNaN(rawTutar) || rawTutar < 0) return NextResponse.json({ hata: "Geçersiz tutar" }, { status: 400 });
+  let odemeTutar = rawTutar;
+  if (tip !== "IKRAM" && odemeTutar <= 0)
     return NextResponse.json({ hata: "Geçerli tutar gerekli" }, { status: 400 });
 
   try {
@@ -59,15 +64,14 @@ export async function POST(req: NextRequest) {
 
       // Ödeme oluştur (geçici — masa kapanınca silinecek)
       const odeme = await tx.odeme.create({
-        data: { masaId, kullaniciId: k.id, tip, tutar: new Decimal(odemeTutar), detay },
-        include: { masa: true },
+        data: { masaId, kullaniciId: k.id, tip: tip as "NAKIT" | "KART" | "IKRAM", tutar: new Decimal(odemeTutar), detay },
       });
 
       // Kalıcı ödeme kaydı (raporlama için — asla silinmez)
       await tx.odemeKayit.create({
         data: {
           masaNo: masa.no,
-          tip,
+          tip: tip as "NAKIT" | "KART" | "IKRAM",
           tutar: new Decimal(odemeTutar),
           kasaAd: k.ad,
           detay,
@@ -77,7 +81,7 @@ export async function POST(req: NextRequest) {
       const toplamOdenen = oncekiOdenen.add(new Decimal(odemeTutar));
       const tamamen = toplamOdenen.gte(toplamTutar);
 
-      let guncelMasa = odeme.masa;
+      let guncelMasa = masa;
       if (tamamen) {
         // Kalıcı satış kayıtları (ürün bazlı — asla silinmez)
         for (const s of siparisler) {
