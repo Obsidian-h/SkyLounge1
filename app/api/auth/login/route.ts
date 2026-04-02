@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { pinIleGiris, tokenOlustur, COOKIE } from "@/lib/auth";
-import { rateLimit } from "@/lib/rate-limit";
+import { rateLimit, rateLimitReset } from "@/lib/rate-limit";
 import { parseBody } from "@/lib/utils";
 
 export async function POST(req: NextRequest) {
@@ -20,6 +20,7 @@ export async function POST(req: NextRequest) {
 
     const k = await pinIleGiris(body.pin);
     if (!k) return NextResponse.json({ hata: "Geçersiz PIN" }, { status: 401 });
+    rateLimitReset(ip);
 
     const res = NextResponse.json({ basarili: true, kullanici: k });
     res.cookies.set(COOKIE, tokenOlustur(k), {

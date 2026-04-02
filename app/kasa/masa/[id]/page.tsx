@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Numpad from "../../components/numpad";
 
@@ -8,7 +8,7 @@ interface Kalem { id: number; adet: number; birimFiyat: string; not: string | nu
 interface Siparis { id: number; durum: string; kalemler: Kalem[]; kullanici: { ad: string }; }
 interface Odeme { id: number; tip: string; tutar: string; detay: string | null; }
 interface MasaDetay { id: number; no: number; durum: string; siparislar: Siparis[]; odemeler: Odeme[]; }
-interface GrupluKalem { urunId: number; ad: string; toplamAdet: number; birim: number; toplam: number; seciliAdet: number; }
+interface GrupluKalem { urunId: number; ad: string; toplamAdet: number; birim: number; toplam: number; key: string; }
 
 export default function KasaMasaPage() {
   const params = useParams();
@@ -22,7 +22,7 @@ export default function KasaMasaPage() {
   const [numpadDeger, setNumpadDeger] = useState("");
 
   // Aksiyon menüsü
-  const [aksiyonUrunId, setAksiyonUrunId] = useState<number | null>(null);
+  const [aksiyonUrunId, setAksiyonUrunId] = useState<string | null>(null);
 
   // Taşıma modal (tekli + toplu)
   const [tasimaAcik, setTasimaAcik] = useState(false);
@@ -46,11 +46,12 @@ export default function KasaMasaPage() {
   const [sepet, setSepet] = useState<{ urunId: number; ad: string; fiyat: number; adet: number }[]>([]);
   const [gonderiyor, setGonderiyor] = useState(false);
 
-  // Seçili ürünler: urunId → seçili adet
-  const [seciliUrunler, setSeciliUrunler] = useState<Map<number, number>>(new Map());
+  // Seçili ürünler: key (urunId:fiyat) → seçili adet
+  const [seciliUrunler, setSeciliUrunler] = useState<Map<string, number>>(new Map());
 
   // Transfer (tüm masa)
   const [transferAcik, setTransferAcik] = useState(false);
+  const ilkYukleme = useRef(true);
 
   const yukle = useCallback(async () => {
     try {
@@ -60,8 +61,9 @@ export default function KasaMasaPage() {
         setMasa(data);
         setSeciliUrunler(new Map());
         setAksiyonUrunId(null);
-        // Boş masa → direkt sipariş ekleme aç
-        if (data.durum === "BOS") {
+        // Boş masa → direkt sipariş ekleme aç (sadece ilk yüklemede)
+        if (data.durum === "BOS" && ilkYukleme.current) {
+          ilkYukleme.current = false;
           setSiparisAcik(true);
           // Menü verisi yükle
           const [kat, urun] = await Promise.all([
@@ -104,13 +106,14 @@ export default function KasaMasaPage() {
   // Hesap hesaplamaları
   const { toplam, odenen, kalan, kalemler } = useMemo(() => {
     if (!masa) return { toplam: 0, odenen: 0, kalan: 0, kalemler: [] as GrupluKalem[] };
-    const kalemMap = new Map<number, GrupluKalem>();
+    const kalemMap = new Map<string, GrupluKalem>();
     for (const s of masa.siparislar) {
       for (const k of s.kalemler) {
-        const m = kalemMap.get(k.urunId);
         const f = Number(k.birimFiyat);
+        const key = `${k.urunId}:${f}`;
+        const m = kalemMap.get(key);
         if (m) m.toplamAdet += k.adet;
-        else kalemMap.set(k.urunId, { urunId: k.urunId, ad: k.urun.ad, toplamAdet: k.adet, birim: f, toplam: 0, seciliAdet: 0 });
+        else kalemMap.set(key, { urunId: k.urunId, ad: k.urun.ad, toplamAdet: k.adet, birim: f, toplam: 0, key });
       }
     }
     const kl = Array.from(kalemMap.values()).map((k) => ({ ...k, toplam: k.birim * k.toplamAdet }));
@@ -122,8 +125,8 @@ export default function KasaMasaPage() {
   // Seçili toplamı hesapla
   const seciliToplam = useMemo(() => {
     let t = 0;
-    for (const [urunId, adet] of seciliUrunler) {
-      const kalem = kalemler.find(k => k.urunId === urunId);
+    for (const [key, adet] of seciliUrunler) {
+      const kalem = kalemler.find(k => k.key === key);
       if (kalem) t += kalem.birim * adet;
     }
     return t;
@@ -133,33 +136,32 @@ export default function KasaMasaPage() {
   const odenecekTutar = numpadDeger ? parseFloat(numpadDeger) : (secimAktif ? seciliToplam : kalan);
 
   // Ürüne tıkla — adet artır (her tık +1, ödenmemiş adete kadar)
-  const urunTikla = (urunId: number) => {
+  const urunTikla = (key: string, urunId: number) => {
     // Aksiyon menüsü açıksa kapat
     if (aksiyonUrunId !== null) { setAksiyonUrunId(null); return; }
 
-    const kalem = kalemler.find(k => k.urunId === urunId);
+    const kalem = kalemler.find(k => k.key === key);
     if (!kalem) return;
 
     const odenmis = odenmisMap.get(urunId) || 0;
     const secilebilenMax = kalem.toplamAdet - odenmis;
-    if (secilebilenMax <= 0) return; // Tamamı ödenmiş, tıklanamaz
+    if (secilebilenMax <= 0) return;
 
     setSeciliUrunler(prev => {
       const yeni = new Map(prev);
-      const mevcut = yeni.get(urunId) || 0;
+      const mevcut = yeni.get(key) || 0;
       if (mevcut >= secilebilenMax) {
-        // Max'a ulaştı, sıfırla
-        yeni.delete(urunId);
+        yeni.delete(key);
       } else {
-        yeni.set(urunId, mevcut + 1);
+        yeni.set(key, mevcut + 1);
       }
       return yeni;
     });
   };
 
   // Uzun basma — aksiyon menüsü aç
-  const urunLongPress = (urunId: number) => {
-    setAksiyonUrunId(aksiyonUrunId === urunId ? null : urunId);
+  const urunLongPress = (key: string) => {
+    setAksiyonUrunId(aksiyonUrunId === key ? null : key);
   };
 
   // Ödeme gönder
@@ -168,9 +170,9 @@ export default function KasaMasaPage() {
     const tutar = tip === "IKRAM" ? (secimAktif ? seciliToplam : 0) : odenecekTutar;
     if (tip !== "IKRAM" && (isNaN(tutar) || tutar <= 0)) { setBildirim("Geçerli tutar girin"); return; }
 
-    // Seçili kalemleri gönder (parça hesap takibi için)
+    // Seçili kalemleri gönder (parça hesap takibi için) — key'den urunId çıkar
     const odemeKalemler = secimAktif
-      ? Array.from(seciliUrunler.entries()).map(([urunId, adet]) => ({ urunId, adet }))
+      ? Array.from(seciliUrunler.entries()).map(([key, adet]) => ({ urunId: parseInt(key.split(":")[0]), adet }))
       : undefined;
 
     setOdemeYukleniyor(true);
@@ -197,15 +199,15 @@ export default function KasaMasaPage() {
 
 
   // Ürün sil
-  const urunSil = async (urunId: number) => {
-    const kalem = kalemler.find(k => k.urunId === urunId);
+  const urunSil = async (key: string) => {
+    const kalem = kalemler.find(k => k.key === key);
     if (!kalem) return;
-    const adet = seciliUrunler.get(urunId) || kalem.toplamAdet;
+    const adet = seciliUrunler.get(key) || kalem.toplamAdet;
     setOdemeYukleniyor(true);
     try {
       const res = await fetch(`/api/masalar/${masaId}/kalem`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ islem: "sil", urunId, adet }),
+        body: JSON.stringify({ islem: "sil", urunId: kalem.urunId, adet }),
       });
       const data = await res.json();
       if (res.ok) {
@@ -218,15 +220,15 @@ export default function KasaMasaPage() {
   };
 
   // Ürün ikram
-  const urunIkram = async (urunId: number) => {
-    const kalem = kalemler.find(k => k.urunId === urunId);
+  const urunIkram = async (key: string) => {
+    const kalem = kalemler.find(k => k.key === key);
     if (!kalem) return;
-    const adet = seciliUrunler.get(urunId) || kalem.toplamAdet;
+    const adet = seciliUrunler.get(key) || kalem.toplamAdet;
     setOdemeYukleniyor(true);
     try {
       const res = await fetch(`/api/masalar/${masaId}/kalem`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ islem: "ikram", urunId, adet }),
+        body: JSON.stringify({ islem: "ikram", urunId: kalem.urunId, adet }),
       });
       const data = await res.json();
       if (res.ok) {
@@ -239,11 +241,11 @@ export default function KasaMasaPage() {
   };
 
   // Ürün taşıma başlat (tekli — aksiyon menüsünden)
-  const urunTasiBaslat = (urunId: number) => {
-    const kalem = kalemler.find(k => k.urunId === urunId);
+  const urunTasiBaslat = (key: string) => {
+    const kalem = kalemler.find(k => k.key === key);
     if (!kalem) return;
-    setTasimaUrunId(urunId);
-    setTasimaAdet(seciliUrunler.get(urunId) || kalem.toplamAdet);
+    setTasimaUrunId(kalem.urunId);
+    setTasimaAdet(seciliUrunler.get(key) || kalem.toplamAdet);
     setTopluTasima(false);
     setAksiyonUrunId(null);
     fetch("/api/masalar").then(r => r.json()).then(setMasalar);
@@ -265,7 +267,7 @@ export default function KasaMasaPage() {
       let res: Response;
       if (topluTasima) {
         // Toplu: seçili ürünleri taşı
-        const tasiKalemler = Array.from(seciliUrunler.entries()).map(([urunId, adet]) => ({ urunId, adet }));
+        const tasiKalemler = Array.from(seciliUrunler.entries()).map(([key, adet]) => ({ urunId: parseInt(key.split(":")[0]), adet }));
         res = await fetch(`/api/masalar/${masaId}/kalem`, {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ islem: "toplu_tasi", kalemler: tasiKalemler, hedefMasaId }),
@@ -288,9 +290,13 @@ export default function KasaMasaPage() {
   };
 
   // Fiyat değiştir başlat — ekstra tutar ekle/çıkar modu
-  const [fiyatEksi, setFiyatEksi] = useState(false); // true = çıkar, false = ekle
-  const fiyatDegistirBaslat = (urunId: number) => {
-    setFiyatUrunId(urunId);
+  const [fiyatEksi, setFiyatEksi] = useState(false);
+  const [fiyatKey, setFiyatKey] = useState<string | null>(null);
+  const fiyatDegistirBaslat = (key: string) => {
+    const kalem = kalemler.find(k => k.key === key);
+    if (!kalem) return;
+    setFiyatUrunId(kalem.urunId);
+    setFiyatKey(key);
     setFiyatDeger("");
     setFiyatEksi(false);
     setFiyatAcik(true);
@@ -300,7 +306,7 @@ export default function KasaMasaPage() {
   // Fiyat değiştir uygula
   const fiyatDegistirUygula = async () => {
     if (!fiyatUrunId) return;
-    const kalem = kalemler.find(k => k.urunId === fiyatUrunId);
+    const kalem = kalemler.find(k => k.key === fiyatKey);
     if (!kalem) return;
     const ekstra = parseFloat(fiyatDeger) || 0;
     if (ekstra <= 0) { setBildirim("Geçerli tutar girin"); return; }
@@ -315,7 +321,7 @@ export default function KasaMasaPage() {
       if (res.ok) { setBildirim(data.mesaj); await yukle(); }
       else { setBildirim(data.hata || "Fiyat güncellenemedi"); }
     } catch { setBildirim("Bağlantı hatası"); }
-    finally { setOdemeYukleniyor(false); setFiyatAcik(false); setFiyatUrunId(null); }
+    finally { setOdemeYukleniyor(false); setFiyatAcik(false); setFiyatUrunId(null); setFiyatKey(null); }
   };
 
   // Fiş yazdır
@@ -447,18 +453,18 @@ export default function KasaMasaPage() {
         </div>
 
         {kalemler.map((k) => {
-          const secili = seciliUrunler.get(k.urunId) || 0;
-          const aksiyonAcik = aksiyonUrunId === k.urunId;
+          const secili = seciliUrunler.get(k.key) || 0;
+          const aksiyonAcik = aksiyonUrunId === k.key;
           const odenmisAdet = odenmisMap.get(k.urunId) || 0;
           const tamamenOdendi = odenmisAdet >= k.toplamAdet;
           const kalanAdet = k.toplamAdet - odenmisAdet;
 
           return (
-            <div key={k.urunId} className="relative">
+            <div key={k.key} className="relative">
               {/* Ana satır */}
               <div
-                onClick={() => !tamamenOdendi && urunTikla(k.urunId)}
-                onContextMenu={(e) => { e.preventDefault(); if (!tamamenOdendi) urunLongPress(k.urunId); }}
+                onClick={() => !tamamenOdendi && urunTikla(k.key, k.urunId)}
+                onContextMenu={(e) => { e.preventDefault(); if (!tamamenOdendi) urunLongPress(k.key); }}
                 className={`flex items-center justify-between py-3 px-4 rounded-xl transition-all select-none ${
                   tamamenOdendi
                     ? "bg-emerald-500/10 border-2 border-emerald-500/20 opacity-60 cursor-default"
@@ -503,19 +509,19 @@ export default function KasaMasaPage() {
               {/* Aksiyon menüsü (sağ tık / uzun bas) — sadece ödenmemiş ürünler */}
               {aksiyonAcik && !tamamenOdendi && (
                 <div className="grid grid-cols-4 gap-2 mt-1 px-2 pb-1 animate-in slide-in-from-top-2">
-                  <button onClick={() => urunIkram(k.urunId)}
+                  <button onClick={() => urunIkram(k.key)}
                     className="rounded-xl bg-amber-500/15 py-3 text-sm font-bold text-amber-400 hover:bg-amber-500/25 active:scale-95 transition-all">
                     🎁 İkram
                   </button>
-                  <button onClick={() => urunSil(k.urunId)}
+                  <button onClick={() => urunSil(k.key)}
                     className="rounded-xl bg-red-500/15 py-3 text-sm font-bold text-red-400 hover:bg-red-500/25 active:scale-95 transition-all">
                     🗑 Sil
                   </button>
-                  <button onClick={() => urunTasiBaslat(k.urunId)}
+                  <button onClick={() => urunTasiBaslat(k.key)}
                     className="rounded-xl bg-blue-500/15 py-3 text-sm font-bold text-blue-400 hover:bg-blue-500/25 active:scale-95 transition-all">
                     📦 Taşı
                   </button>
-                  <button onClick={() => fiyatDegistirBaslat(k.urunId)}
+                  <button onClick={() => fiyatDegistirBaslat(k.key)}
                     className="rounded-xl bg-purple-500/15 py-3 text-sm font-bold text-purple-400 hover:bg-purple-500/25 active:scale-95 transition-all">
                     💰 Fiyat
                   </button>
@@ -595,9 +601,9 @@ export default function KasaMasaPage() {
             <div className="mb-4 text-sm text-gray-400">
               {topluTasima ? (
                 <div className="space-y-1">
-                  {Array.from(seciliUrunler.entries()).map(([uid, adet]) => {
-                    const k = kalemler.find(k => k.urunId === uid);
-                    return k ? <p key={uid}>{adet}x {k.ad}</p> : null;
+                  {Array.from(seciliUrunler.entries()).map(([key, adet]) => {
+                    const k = kalemler.find(k => k.key === key);
+                    return k ? <p key={key}>{adet}x {k.ad}</p> : null;
                   })}
                 </div>
               ) : (
@@ -621,8 +627,8 @@ export default function KasaMasaPage() {
       )}
 
       {/* Fiyat Değiştirme Modal — Ekstra Tutar Ekle/Çıkar */}
-      {fiyatAcik && fiyatUrunId && (() => {
-        const fiyatKalem = kalemler.find(k => k.urunId === fiyatUrunId);
+      {fiyatAcik && fiyatKey && (() => {
+        const fiyatKalem = kalemler.find(k => k.key === fiyatKey);
         const ekstra = parseFloat(fiyatDeger) || 0;
         const yeniFiyat = fiyatKalem ? (fiyatEksi ? Math.max(0, fiyatKalem.birim - ekstra) : fiyatKalem.birim + ekstra) : 0;
         return (

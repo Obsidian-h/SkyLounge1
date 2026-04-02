@@ -48,8 +48,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             include: { urun: true },
             orderBy: { id: "asc" },
           });
+          if (kalemler.length === 0) throw new Error(`Ürün bulunamadı: ${bk.urunId}`);
           const toplamMevcut = kalemler.reduce((t, k) => t + k.adet, 0);
-          if (bk.adet > toplamMevcut) throw new Error(`${kalemler[0]?.urun.ad || bk.urunId}: yetersiz adet`);
+          if (bk.adet > toplamMevcut) throw new Error(`${kalemler[0].urun.ad}: yetersiz adet`);
 
           // Kalemden düş
           let kalan = bk.adet;
@@ -122,6 +123,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         orderBy: { id: "asc" },
       });
 
+      if (kalemler.length === 0) throw new Error("Ürün bulunamadı");
       const toplamMevcut = kalemler.reduce((t, k) => t + k.adet, 0);
       if (adet > toplamMevcut) throw new Error(`Yetersiz adet: ${toplamMevcut} mevcut, ${adet} istendi`);
 
@@ -148,7 +150,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           data: { masaNo: masa.no, tip: "IKRAM", tutar: ikramTutar, kasaAd: k.ad, detay: `${adet}x ${urunAd} ikram` },
         });
 
-        const tamamen = await masaKapanmaKontrol(tx, masaId);
+        const tamamen = await masaKapanmaKontrol(tx, masaId, masa.no);
         return { urunAd, islem, adet, masaDurum: tamamen ? "BOS" : "DOLU", hedefMasaId: undefined };
       }
 
@@ -231,7 +233,7 @@ async function masaTemizle(tx: Prisma.TransactionClient, masaId: number): Promis
 }
 
 /** Toplam ödeme >= toplam ürün tutarı ise masayı kapat */
-async function masaKapanmaKontrol(tx: Prisma.TransactionClient, masaId: number): Promise<boolean> {
+async function masaKapanmaKontrol(tx: Prisma.TransactionClient, masaId: number, masaNo: number): Promise<boolean> {
   const siparisler = await tx.siparis.findMany({
     where: { masaId, durum: { not: "IPTAL" } },
     include: { kalemler: { include: { urun: { include: { kategori: true } } } }, kullanici: { select: { ad: true } } },
@@ -249,7 +251,7 @@ async function masaKapanmaKontrol(tx: Prisma.TransactionClient, masaId: number):
       for (const x of s.kalemler) {
         await tx.satisKayit.create({
           data: {
-            masaNo: (await tx.masa.findUnique({ where: { id: masaId } }))!.no,
+            masaNo,
             urunAd: x.urun.ad, kategoriAd: x.urun.kategori?.ad || "",
             adet: x.adet, birimFiyat: x.birimFiyat,
             toplam: Number(x.birimFiyat) * x.adet,

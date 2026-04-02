@@ -27,3 +27,7 @@ export function rateLimit(ip: string): { allowed: boolean; retryAfterMs: number 
   entry.count++;
   return { allowed: true, retryAfterMs: 0 };
 }
+
+export function rateLimitReset(ip: string): void {
+  attempts.delete(ip);
+}
