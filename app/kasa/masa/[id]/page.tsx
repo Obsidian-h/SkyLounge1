@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 
 interface Kalem { id: number; adet: number; birimFiyat: string; not: string | null; urunId: number; urun: { id: number; ad: string }; }
 interface Siparis { id: number; durum: string; kalemler: Kalem[]; kullanici: { ad: string }; }
-interface Odeme { id: number; tip: string; tutar: string; }
+interface Odeme { id: number; tip: string; tutar: string; detay: string | null; }
 interface MasaDetay { id: number; no: number; durum: string; siparislar: Siparis[]; odemeler: Odeme[]; }
 interface GrupluKalem { urunId: number; ad: string; toplamAdet: number; birim: number; toplam: number; seciliAdet: number; }
 
@@ -55,6 +55,28 @@ export default function KasaMasaPage() {
 
   useEffect(() => { yukle(); }, [yukle]);
 
+  // Ödenmiş ürün adetlerini hesapla (detay JSON parse)
+  const odenmisMap = useMemo(() => {
+    const map = new Map<number, number>(); // urunId → ödenmiş adet
+    if (!masa) return map;
+    for (const o of masa.odemeler) {
+      if (!o.detay) continue;
+      try {
+        const parsed = JSON.parse(o.detay);
+        if (Array.isArray(parsed)) {
+          for (const item of parsed) {
+            if (item.urunId && item.adet) {
+              map.set(item.urunId, (map.get(item.urunId) || 0) + item.adet);
+            }
+          }
+        }
+      } catch {
+        // Eski format string — parse edilemez, atla
+      }
+    }
+    return map;
+  }, [masa]);
+
   // Hesap hesaplamaları
   const { toplam, odenen, kalan, kalemler } = useMemo(() => {
     if (!masa) return { toplam: 0, odenen: 0, kalan: 0, kalemler: [] as GrupluKalem[] };
@@ -86,7 +108,7 @@ export default function KasaMasaPage() {
   const secimAktif = seciliUrunler.size > 0;
   const odenecekTutar = numpadDeger ? parseFloat(numpadDeger) : (secimAktif ? seciliToplam : kalan);
 
-  // Ürüne tıkla — adet artır (her tık +1, toplamAdet'e kadar)
+  // Ürüne tıkla — adet artır (her tık +1, ödenmemiş adete kadar)
   const urunTikla = (urunId: number) => {
     // Aksiyon menüsü açıksa kapat
     if (aksiyonUrunId !== null) { setAksiyonUrunId(null); return; }
@@ -94,10 +116,14 @@ export default function KasaMasaPage() {
     const kalem = kalemler.find(k => k.urunId === urunId);
     if (!kalem) return;
 
+    const odenmis = odenmisMap.get(urunId) || 0;
+    const secilebilenMax = kalem.toplamAdet - odenmis;
+    if (secilebilenMax <= 0) return; // Tamamı ödenmiş, tıklanamaz
+
     setSeciliUrunler(prev => {
       const yeni = new Map(prev);
       const mevcut = yeni.get(urunId) || 0;
-      if (mevcut >= kalem.toplamAdet) {
+      if (mevcut >= secilebilenMax) {
         // Max'a ulaştı, sıfırla
         yeni.delete(urunId);
       } else {
@@ -126,11 +152,16 @@ export default function KasaMasaPage() {
     const tutar = tip === "IKRAM" ? (secimAktif ? seciliToplam : 0) : odenecekTutar;
     if (tip !== "IKRAM" && (isNaN(tutar) || tutar <= 0)) { setBildirim("Geçerli tutar girin"); return; }
 
+    // Seçili kalemleri gönder (parça hesap takibi için)
+    const odemeKalemler = secimAktif
+      ? Array.from(seciliUrunler.entries()).map(([urunId, adet]) => ({ urunId, adet }))
+      : undefined;
+
     setOdemeYukleniyor(true);
     try {
       const res = await fetch("/api/odeme", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ masaId, tip, tutar }),
+        body: JSON.stringify({ masaId, tip, tutar, kalemler: odemeKalemler }),
       });
       const data = await res.json();
       if (res.ok) {
@@ -316,41 +347,59 @@ export default function KasaMasaPage() {
         {kalemler.map((k) => {
           const secili = seciliUrunler.get(k.urunId) || 0;
           const aksiyonAcik = aksiyonUrunId === k.urunId;
+          const odenmisAdet = odenmisMap.get(k.urunId) || 0;
+          const tamamenOdendi = odenmisAdet >= k.toplamAdet;
+          const kalanAdet = k.toplamAdet - odenmisAdet;
 
           return (
             <div key={k.urunId} className="relative">
               {/* Ana satır */}
               <div
-                onClick={() => urunTikla(k.urunId)}
-                onContextMenu={(e) => { e.preventDefault(); urunLongPress(k.urunId); }}
-                className={`flex items-center justify-between py-3 px-4 rounded-xl cursor-pointer transition-all select-none ${
-                  secili > 0
-                    ? "bg-amber-500/15 border-2 border-amber-500/40"
-                    : "hover:bg-white/[0.04] border-2 border-transparent"
+                onClick={() => !tamamenOdendi && urunTikla(k.urunId)}
+                onContextMenu={(e) => { e.preventDefault(); if (!tamamenOdendi) urunLongPress(k.urunId); }}
+                className={`flex items-center justify-between py-3 px-4 rounded-xl transition-all select-none ${
+                  tamamenOdendi
+                    ? "bg-emerald-500/10 border-2 border-emerald-500/20 opacity-60 cursor-default"
+                    : secili > 0
+                      ? "bg-amber-500/15 border-2 border-amber-500/40 cursor-pointer"
+                      : "hover:bg-white/[0.04] border-2 border-transparent cursor-pointer"
                 }`}
               >
                 <div className="flex items-center gap-3">
                   {/* Adet badge */}
                   <div className={`flex items-center justify-center min-w-[2.5rem] h-10 rounded-xl text-lg font-black transition-all ${
-                    secili > 0 ? "bg-amber-500 text-black" : "bg-white/5 text-gray-400"
+                    tamamenOdendi ? "bg-emerald-500/30 text-emerald-400"
+                      : secili > 0 ? "bg-amber-500 text-black"
+                      : "bg-white/5 text-gray-400"
                   }`}>
-                    {secili > 0 ? secili : k.toplamAdet}
+                    {tamamenOdendi ? "✓" : secili > 0 ? secili : k.toplamAdet}
                   </div>
                   <div>
-                    <span className={`text-base font-medium ${secili > 0 ? "text-amber-400" : "text-gray-200"}`}>{k.ad}</span>
+                    <span className={`text-base font-medium ${
+                      tamamenOdendi ? "text-emerald-400/70 line-through" : secili > 0 ? "text-amber-400" : "text-gray-200"
+                    }`}>{k.ad}</span>
                     <div className="text-xs text-gray-500">
-                      {k.toplamAdet} adet · {k.birim.toFixed(0)}₺/adet
-                      {secili > 0 && secili < k.toplamAdet && <span className="text-amber-400/70"> · {secili} seçili</span>}
+                      {tamamenOdendi ? (
+                        <span className="text-emerald-500/70">{k.toplamAdet} adet · Ödendi ✓</span>
+                      ) : (
+                        <>
+                          {k.toplamAdet} adet · {k.birim.toFixed(0)}₺/adet
+                          {odenmisAdet > 0 && <span className="text-emerald-400/70"> · {odenmisAdet} ödendi</span>}
+                          {secili > 0 && <span className="text-amber-400/70"> · {secili} seçili</span>}
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>
-                <span className={`text-lg font-black ${secili > 0 ? "text-amber-400" : "text-white"}`}>
-                  {secili > 0 ? (k.birim * secili).toFixed(0) : k.toplam.toFixed(0)}₺
+                <span className={`text-lg font-black ${
+                  tamamenOdendi ? "text-emerald-400/50" : secili > 0 ? "text-amber-400" : "text-white"
+                }`}>
+                  {tamamenOdendi ? k.toplam.toFixed(0) : secili > 0 ? (k.birim * secili).toFixed(0) : (k.birim * kalanAdet).toFixed(0)}₺
                 </span>
               </div>
 
-              {/* Aksiyon menüsü (sağ tık / uzun bas) */}
-              {aksiyonAcik && (
+              {/* Aksiyon menüsü (sağ tık / uzun bas) — sadece ödenmemiş ürünler */}
+              {aksiyonAcik && !tamamenOdendi && (
                 <div className="flex gap-2 mt-1 px-2 pb-1 animate-in slide-in-from-top-2">
                   <button onClick={() => urunIkram(k.urunId)}
                     className="flex-1 rounded-xl bg-amber-500/15 py-3 text-sm font-bold text-amber-400 hover:bg-amber-500/25 active:scale-95 transition-all">

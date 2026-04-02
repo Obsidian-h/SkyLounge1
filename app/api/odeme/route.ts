@@ -9,7 +9,7 @@ import { Decimal } from "@prisma/client/runtime/library";
 export async function POST(req: NextRequest) {
   const k = await yetkiKontrol(["KASA", "ADMIN"]);
   if (!k) return NextResponse.json({ hata: "Yetkisiz" }, { status: 401 });
-  const { data: body, error } = await parseBody<{ masaId?: number; tip?: string; tutar?: number }>(req);
+  const { data: body, error } = await parseBody<{ masaId?: number; tip?: string; tutar?: number; kalemler?: Array<{ urunId: number; adet: number }> }>(req);
   if (error) return error;
   const { masaId, tip } = body;
   if (!masaId || !tip || !["NAKIT", "KART", "IKRAM", "DUZLEME"].includes(tip))
@@ -64,9 +64,19 @@ export async function POST(req: NextRequest) {
         if (new Decimal(odemeTutar).gt(kalan)) throw new Error("Tutar kalan miktardan fazla olamaz");
       }
 
-      // Detay
+      // Detay — seçili kalemler varsa JSON olarak kaydet
       const tumKalemler = siparisler.flatMap(s => s.kalemler);
-      const detay = tumKalemler.map(x => `${x.adet}x ${x.urun.ad}`).join(", ");
+      let detay: string;
+      if (body.kalemler && body.kalemler.length > 0) {
+        // Seçili ürün bilgisi ile kaydet (parça hesap takibi)
+        const kalemDetay = body.kalemler.map(bk => {
+          const urun = tumKalemler.find(tk => tk.urunId === bk.urunId);
+          return { urunId: bk.urunId, adet: bk.adet, ad: urun?.urun.ad || "" };
+        });
+        detay = JSON.stringify(kalemDetay);
+      } else {
+        detay = tumKalemler.map(x => `${x.adet}x ${x.urun.ad}`).join(", ");
+      }
 
       // Ödeme oluştur (geçici — masa kapanınca silinecek)
       const odeme = await tx.odeme.create({
