@@ -34,9 +34,16 @@ export async function POST(req: NextRequest) {
       let oncekiOdenen = new Decimal(0);
       for (const o of odemeler) oncekiOdenen = oncekiOdenen.add(new Decimal(o.tutar));
 
-      // İkram: kalan tutar
+      // İkram: tutar gönderilmişse onu kullan (ürün ikramı), yoksa kalan tamamı
       if (tip === "IKRAM") {
-        odemeTutar = Math.max(0, toplamTutar.sub(oncekiOdenen).toNumber());
+        if (odemeTutar > 0) {
+          // Ürün bazlı ikram — gönderilen tutar
+          const kalanT = toplamTutar.sub(oncekiOdenen);
+          odemeTutar = Math.min(odemeTutar, kalanT.toNumber());
+        } else {
+          // Tüm kalan ikram
+          odemeTutar = Math.max(0, toplamTutar.sub(oncekiOdenen).toNumber());
+        }
       }
 
       // Fazla ödeme kontrolü
