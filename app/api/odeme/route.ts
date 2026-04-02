@@ -12,7 +12,7 @@ export async function POST(req: NextRequest) {
   if (!masaId || !tip || !["NAKIT", "KART", "IKRAM"].includes(tip))
     return NextResponse.json({ hata: "masaId ve ödeme tipi gerekli" }, { status: 400 });
 
-  let odemeTutar = tip === "IKRAM" ? 0 : tutar;
+  let odemeTutar = tutar || 0;
   if (tip !== "IKRAM" && (!odemeTutar || odemeTutar <= 0))
     return NextResponse.json({ hata: "Geçerli tutar gerekli" }, { status: 400 });
 
@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
       });
 
       const toplamOdenen = oncekiOdenen.add(new Decimal(odemeTutar));
-      const tamamen = tip === "IKRAM" || toplamOdenen.gte(toplamTutar);
+      const tamamen = toplamOdenen.gte(toplamTutar);
 
       let guncelMasa = odeme.masa;
       if (tamamen) {
