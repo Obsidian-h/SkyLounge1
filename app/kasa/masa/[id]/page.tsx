@@ -95,8 +95,10 @@ export default function KasaMasaPage() {
           setBildirim("Masa kapatıldı ✓");
           setTimeout(() => router.push("/kasa"), 800);
         } else {
-          setBildirim(`${tip === "IKRAM" ? "İkram" : tutar + "₺ " + tip.toLowerCase()} alındı ✓`);
           await yukle();
+          // Yeni kalan hesapla
+          const yeniKalan = kalan - tutar;
+          setBildirim(`${tip === "IKRAM" ? "İkram" : tutar + "₺ " + tip.toLowerCase()} alındı · Kalan: ${Math.max(0, yeniKalan).toFixed(0)}₺`);
         }
       } else { setBildirim(data.hata || "Ödeme yapılamadı"); }
     } catch { setBildirim("Bağlantı hatası"); }
