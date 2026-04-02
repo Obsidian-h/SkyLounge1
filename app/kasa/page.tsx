@@ -130,11 +130,11 @@ export default function KasaPage() {
             return (
               <button
                 key={masa.id}
-                onClick={() => dolu ? router.push(`/kasa/masa/${masa.id}`) : null}
-                className={`relative flex aspect-square flex-col items-center justify-center rounded-2xl border-2 transition-all ${
+                onClick={() => router.push(`/kasa/masa/${masa.id}`)}
+                className={`relative flex aspect-square flex-col items-center justify-center rounded-2xl border-2 transition-all cursor-pointer active:scale-95 ${
                   dolu
-                    ? "border-amber-500/50 bg-amber-500/10 shadow-lg shadow-amber-500/5 cursor-pointer active:scale-95"
-                    : "border-white/5 bg-white/[0.02] cursor-default opacity-40"
+                    ? "border-amber-500/50 bg-amber-500/10 shadow-lg shadow-amber-500/5"
+                    : "border-white/5 bg-white/[0.02] opacity-60 hover:opacity-80"
                 }`}
               >
                 <span className={`text-2xl font-black ${dolu ? "text-amber-400" : "text-gray-600"}`}>{masa.no}</span>
