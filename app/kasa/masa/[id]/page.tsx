@@ -23,11 +23,17 @@ export default function KasaMasaPage() {
   // Aksiyon menüsü
   const [aksiyonUrunId, setAksiyonUrunId] = useState<number | null>(null);
 
-  // Taşıma modal
+  // Taşıma modal (tekli + toplu)
   const [tasimaAcik, setTasimaAcik] = useState(false);
   const [tasimaUrunId, setTasimaUrunId] = useState<number | null>(null);
   const [tasimaAdet, setTasimaAdet] = useState(0);
+  const [topluTasima, setTopluTasima] = useState(false);
   const [masalar, setMasalar] = useState<{ id: number; no: number; durum: string }[]>([]);
+
+  // Fiyat değiştirme modal
+  const [fiyatAcik, setFiyatAcik] = useState(false);
+  const [fiyatUrunId, setFiyatUrunId] = useState<number | null>(null);
+  const [fiyatDeger, setFiyatDeger] = useState("");
 
 
 
@@ -220,26 +226,45 @@ export default function KasaMasaPage() {
     finally { setOdemeYukleniyor(false); setAksiyonUrunId(null); }
   };
 
-  // Ürün taşıma başlat
+  // Ürün taşıma başlat (tekli — aksiyon menüsünden)
   const urunTasiBaslat = (urunId: number) => {
     const kalem = kalemler.find(k => k.urunId === urunId);
     if (!kalem) return;
     setTasimaUrunId(urunId);
     setTasimaAdet(seciliUrunler.get(urunId) || kalem.toplamAdet);
+    setTopluTasima(false);
     setAksiyonUrunId(null);
     fetch("/api/masalar").then(r => r.json()).then(setMasalar);
     setTasimaAcik(true);
   };
 
-  // Ürün taşıma yap
-  const urunTasiYap = async (hedefMasaId: number) => {
-    if (!tasimaUrunId) return;
+  // Toplu taşıma başlat (seçili ürünleri taşı)
+  const topluTasiBaslat = () => {
+    setTopluTasima(true);
+    setTasimaUrunId(null);
+    fetch("/api/masalar").then(r => r.json()).then(setMasalar);
+    setTasimaAcik(true);
+  };
+
+  // Taşıma yap (tekli veya toplu)
+  const tasimaYap = async (hedefMasaId: number) => {
     setOdemeYukleniyor(true);
     try {
-      const res = await fetch(`/api/masalar/${masaId}/kalem`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ islem: "tasi", urunId: tasimaUrunId, adet: tasimaAdet, hedefMasaId }),
-      });
+      let res: Response;
+      if (topluTasima) {
+        // Toplu: seçili ürünleri taşı
+        const tasiKalemler = Array.from(seciliUrunler.entries()).map(([urunId, adet]) => ({ urunId, adet }));
+        res = await fetch(`/api/masalar/${masaId}/kalem`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ islem: "toplu_tasi", kalemler: tasiKalemler, hedefMasaId }),
+        });
+      } else {
+        // Tekli
+        res = await fetch(`/api/masalar/${masaId}/kalem`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ islem: "tasi", urunId: tasimaUrunId, adet: tasimaAdet, hedefMasaId }),
+        });
+      }
       const data = await res.json();
       if (res.ok) {
         setBildirim(data.mesaj);
@@ -247,7 +272,37 @@ export default function KasaMasaPage() {
         else await yukle();
       } else { setBildirim(data.hata || "Taşıma yapılamadı"); }
     } catch { setBildirim("Bağlantı hatası"); }
-    finally { setOdemeYukleniyor(false); setTasimaAcik(false); setTasimaUrunId(null); }
+    finally { setOdemeYukleniyor(false); setTasimaAcik(false); setTasimaUrunId(null); setTopluTasima(false); }
+  };
+
+  // Fiyat değiştir başlat
+  const fiyatDegistirBaslat = (urunId: number) => {
+    const kalem = kalemler.find(k => k.urunId === urunId);
+    if (!kalem) return;
+    setFiyatUrunId(urunId);
+    setFiyatDeger(kalem.birim.toFixed(0));
+    setFiyatAcik(true);
+    setAksiyonUrunId(null);
+  };
+
+  // Fiyat değiştir uygula
+  const fiyatDegistirUygula = async () => {
+    if (!fiyatUrunId) return;
+    const yeniFiyat = parseFloat(fiyatDeger);
+    if (isNaN(yeniFiyat) || yeniFiyat < 0) { setBildirim("Geçersiz fiyat"); return; }
+    const kalem = kalemler.find(k => k.urunId === fiyatUrunId);
+    if (!kalem) return;
+    setOdemeYukleniyor(true);
+    try {
+      const res = await fetch(`/api/masalar/${masaId}/kalem`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ islem: "fiyat", urunId: fiyatUrunId, adet: kalem.toplamAdet, yeniFiyat }),
+      });
+      const data = await res.json();
+      if (res.ok) { setBildirim(data.mesaj); await yukle(); }
+      else { setBildirim(data.hata || "Fiyat güncellenemedi"); }
+    } catch { setBildirim("Bağlantı hatası"); }
+    finally { setOdemeYukleniyor(false); setFiyatAcik(false); setFiyatUrunId(null); }
   };
 
   // Fiş yazdır
@@ -300,8 +355,15 @@ export default function KasaMasaPage() {
           <h2 className="text-2xl font-black text-white">Masa {masa.no}</h2>
         </div>
         <div className="flex gap-2">
-          <button onClick={() => { fetch("/api/masalar").then(r => r.json()).then(setMasalar); setTransferAcik(true); }}
-            className="rounded-xl bg-white/5 px-4 py-2.5 text-sm font-medium text-gray-400 hover:text-white active:scale-95 transition-all">🔄 Taşı</button>
+          {secimAktif ? (
+            <button onClick={topluTasiBaslat}
+              className="rounded-xl bg-blue-500/20 px-4 py-2.5 text-sm font-bold text-blue-400 hover:bg-blue-500/30 active:scale-95 transition-all">
+              📦 Seçili Taşı ({Array.from(seciliUrunler.values()).reduce((a, b) => a + b, 0)})
+            </button>
+          ) : (
+            <button onClick={() => { fetch("/api/masalar").then(r => r.json()).then(setMasalar); setTransferAcik(true); }}
+              className="rounded-xl bg-white/5 px-4 py-2.5 text-sm font-medium text-gray-400 hover:text-white active:scale-95 transition-all">🔄 Taşı</button>
+          )}
           <button onClick={fisCikart}
             className="rounded-xl bg-white/5 px-4 py-2.5 text-sm font-medium text-gray-400 hover:text-white active:scale-95 transition-all">🖨️ Fiş</button>
         </div>
@@ -374,18 +436,22 @@ export default function KasaMasaPage() {
 
               {/* Aksiyon menüsü (sağ tık / uzun bas) — sadece ödenmemiş ürünler */}
               {aksiyonAcik && !tamamenOdendi && (
-                <div className="flex gap-2 mt-1 px-2 pb-1 animate-in slide-in-from-top-2">
+                <div className="grid grid-cols-4 gap-2 mt-1 px-2 pb-1 animate-in slide-in-from-top-2">
                   <button onClick={() => urunIkram(k.urunId)}
-                    className="flex-1 rounded-xl bg-amber-500/15 py-3 text-sm font-bold text-amber-400 hover:bg-amber-500/25 active:scale-95 transition-all">
-                    🎁 İkram{secili > 0 ? ` (${secili})` : ""}
+                    className="rounded-xl bg-amber-500/15 py-3 text-sm font-bold text-amber-400 hover:bg-amber-500/25 active:scale-95 transition-all">
+                    🎁 İkram
                   </button>
                   <button onClick={() => urunSil(k.urunId)}
-                    className="flex-1 rounded-xl bg-red-500/15 py-3 text-sm font-bold text-red-400 hover:bg-red-500/25 active:scale-95 transition-all">
-                    🗑 Sil{secili > 0 ? ` (${secili})` : ""}
+                    className="rounded-xl bg-red-500/15 py-3 text-sm font-bold text-red-400 hover:bg-red-500/25 active:scale-95 transition-all">
+                    🗑 Sil
                   </button>
                   <button onClick={() => urunTasiBaslat(k.urunId)}
-                    className="flex-1 rounded-xl bg-blue-500/15 py-3 text-sm font-bold text-blue-400 hover:bg-blue-500/25 active:scale-95 transition-all">
-                    📦 Taşı{secili > 0 ? ` (${secili})` : ""}
+                    className="rounded-xl bg-blue-500/15 py-3 text-sm font-bold text-blue-400 hover:bg-blue-500/25 active:scale-95 transition-all">
+                    📦 Taşı
+                  </button>
+                  <button onClick={() => fiyatDegistirBaslat(k.urunId)}
+                    className="rounded-xl bg-purple-500/15 py-3 text-sm font-bold text-purple-400 hover:bg-purple-500/25 active:scale-95 transition-all">
+                    💰 Fiyat
                   </button>
                 </div>
               )}
@@ -472,17 +538,27 @@ export default function KasaMasaPage() {
         </div>
       )}
 
-      {/* Ürün Taşıma Modal */}
+      {/* Ürün Taşıma Modal (tekli + toplu) */}
       {tasimaAcik && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setTasimaAcik(false)}>
           <div className="w-full max-w-md rounded-2xl bg-[#1a1a2e] p-5 max-h-[70vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <h3 className="mb-1 text-base font-black text-white">📦 Ürün Taşı</h3>
-            <p className="mb-4 text-sm text-gray-400">
-              {tasimaAdet}x {kalemler.find(k => k.urunId === tasimaUrunId)?.ad} → Hangi masaya?
-            </p>
+            <h3 className="mb-1 text-base font-black text-white">📦 {topluTasima ? "Seçili Ürünleri Taşı" : "Ürün Taşı"}</h3>
+            <div className="mb-4 text-sm text-gray-400">
+              {topluTasima ? (
+                <div className="space-y-1">
+                  {Array.from(seciliUrunler.entries()).map(([uid, adet]) => {
+                    const k = kalemler.find(k => k.urunId === uid);
+                    return k ? <p key={uid}>{adet}x {k.ad}</p> : null;
+                  })}
+                </div>
+              ) : (
+                <p>{tasimaAdet}x {kalemler.find(k => k.urunId === tasimaUrunId)?.ad}</p>
+              )}
+              <p className="mt-2 text-gray-500">→ Hangi masaya?</p>
+            </div>
             <div className="grid grid-cols-4 gap-2">
               {masalar.filter(m => m.id !== masaId).map((m) => (
-                <button key={m.id} onClick={() => urunTasiYap(m.id)}
+                <button key={m.id} onClick={() => tasimaYap(m.id)}
                   className={`rounded-xl p-4 text-center transition-all active:scale-95 ${
                     m.durum === "DOLU" ? "bg-amber-500/10 border-2 border-amber-500/30 text-amber-400" : "bg-white/5 border-2 border-white/5 text-gray-400"
                   }`}>
@@ -491,6 +567,50 @@ export default function KasaMasaPage() {
               ))}
             </div>
             <button onClick={() => setTasimaAcik(false)} className="mt-4 w-full rounded-xl bg-white/5 py-3 text-sm font-medium text-gray-400 active:scale-95 transition-all">İptal</button>
+          </div>
+        </div>
+      )}
+
+      {/* Fiyat Değiştirme Modal */}
+      {fiyatAcik && fiyatUrunId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setFiyatAcik(false)}>
+          <div className="w-full max-w-sm rounded-2xl bg-[#1a1a2e] p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-black text-white text-center">💰 Fiyat Değiştir</h3>
+            <p className="text-center text-sm text-gray-400">{kalemler.find(k => k.urunId === fiyatUrunId)?.ad}</p>
+            <p className="text-center text-xs text-gray-500">
+              Mevcut: <span className="text-white font-bold">{kalemler.find(k => k.urunId === fiyatUrunId)?.birim.toFixed(0)}₺</span>
+            </p>
+
+            <input
+              type="number"
+              value={fiyatDeger}
+              onChange={(e) => setFiyatDeger(e.target.value)}
+              className="w-full rounded-xl bg-white/5 px-4 py-4 text-center text-3xl font-black text-white outline-none focus:ring-2 focus:ring-purple-500/50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+              autoFocus
+            />
+
+            {fiyatDeger && parseFloat(fiyatDeger) !== kalemler.find(k => k.urunId === fiyatUrunId)?.birim && (
+              <p className="text-center text-sm text-purple-400 font-medium">
+                {kalemler.find(k => k.urunId === fiyatUrunId)?.birim.toFixed(0)}₺ → {parseFloat(fiyatDeger).toFixed(0)}₺
+                {(() => {
+                  const kalem = kalemler.find(k => k.urunId === fiyatUrunId);
+                  if (!kalem) return null;
+                  const fark = (parseFloat(fiyatDeger) - kalem.birim) * kalem.toplamAdet;
+                  return <span className={fark > 0 ? "text-red-400" : "text-emerald-400"}> ({fark > 0 ? "+" : ""}{fark.toFixed(0)}₺)</span>;
+                })()}
+              </p>
+            )}
+
+            <div className="grid grid-cols-2 gap-2">
+              <button onClick={() => setFiyatAcik(false)}
+                className="rounded-xl bg-white/5 py-3.5 text-base font-bold text-gray-400 hover:bg-white/10 active:scale-95 transition-all">
+                İptal
+              </button>
+              <button onClick={fiyatDegistirUygula} disabled={odemeYukleniyor || !fiyatDeger || parseFloat(fiyatDeger) < 0}
+                className="rounded-xl bg-purple-500/20 py-3.5 text-base font-black text-purple-400 hover:bg-purple-500/30 active:scale-95 transition-all disabled:opacity-30">
+                💰 Uygula
+              </button>
+            </div>
           </div>
         </div>
       )}
