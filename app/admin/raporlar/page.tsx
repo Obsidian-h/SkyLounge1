@@ -10,7 +10,8 @@ interface SaatSatis { saat: number; adet: number; toplam: number; }
 interface MasaSatis { masaNo: number; adet: number; toplam: number; }
 
 interface DetayRapor {
-  genelToplam: number; genelAdet: number;
+  genelToplam: number; genelAdet: number; odemeSayisi: number;
+  odemeTipleri: { NAKIT: number; KART: number; IKRAM: number };
   urunBazli: UrunSatis[]; kategoriBazli: KategoriSatis[];
   garsonBazli: GarsonSatis[]; saatBazli: SaatSatis[]; masaBazli: MasaSatis[];
 }
@@ -36,7 +37,6 @@ export default function RaporlarPage() {
   const [periyot, setPeriyot] = useState<Periyot>("bugun");
   const [tarih, setTarih] = useState(new Date().toISOString().split("T")[0]);
   const [sekme, setSekme] = useState<Sekme>("ozet");
-  const [ozet, setOzet] = useState<OzetRapor | null>(null);
   const [detay, setDetay] = useState<DetayRapor | null>(null);
   const [odemeler, setOdemeler] = useState<OdemeKayit[]>([]);
   const [yukleniyor, setYukleniyor] = useState(true);
@@ -46,37 +46,10 @@ export default function RaporlarPage() {
     try {
       const { bas, bit } = tarihAraligi(periyot, tarih);
 
-      // Paralel fetch
-      const [rRes, dRes, oRes] = await Promise.all([
-        fetch(`/api/raporlar/gunluk?tarih=${bas}`),
+      const [dRes, oRes] = await Promise.all([
         fetch(`/api/raporlar/detay?bas=${bas}&bit=${bit}`),
         fetch(`/api/odeme/gecmis?tarih=${bas}`),
       ]);
-
-      if (rRes.ok) {
-        const r = await rRes.json();
-        // Periyot birden fazla gün ise topla
-        if (periyot !== "bugun") {
-          const gunler: OzetRapor[] = [r];
-          const d = new Date(bas); d.setDate(d.getDate() + 1);
-          const son = new Date(bit);
-          while (d <= son) {
-            const t = d.toISOString().split("T")[0];
-            const gr = await fetch(`/api/raporlar/gunluk?tarih=${t}`);
-            if (gr.ok) gunler.push(await gr.json());
-            d.setDate(d.getDate() + 1);
-          }
-          setOzet({
-            toplamOdeme: gunler.reduce((t, g) => t + g.toplamOdeme, 0),
-            toplamTutar: gunler.reduce((t, g) => t + g.toplamTutar, 0),
-            odemeTipleri: {
-              NAKIT: gunler.reduce((t, g) => t + g.odemeTipleri.NAKIT, 0),
-              KART: gunler.reduce((t, g) => t + g.odemeTipleri.KART, 0),
-              IKRAM: gunler.reduce((t, g) => t + g.odemeTipleri.IKRAM, 0),
-            },
-          });
-        } else { setOzet(r); }
-      }
 
       if (dRes.ok) setDetay(await dRes.json());
 
@@ -142,54 +115,52 @@ export default function RaporlarPage() {
       ) : (
         <>
           {/* ÖZET */}
-          {sekme === "ozet" && ozet && (
+          {sekme === "ozet" && detay && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <div className="col-span-2 lg:col-span-1 rounded-2xl bg-gradient-to-br from-amber-500/20 to-orange-500/10 border border-amber-500/20 p-5 text-center">
                   <p className="text-[10px] text-amber-400/70 uppercase font-bold mb-1">Toplam Ciro</p>
-                  <p className="text-3xl font-black text-white">{ozet.toplamTutar.toFixed(0)} ₺</p>
-                  <p className="text-[10px] text-gray-500 mt-1">{ozet.toplamOdeme} ödeme</p>
+                  <p className="text-3xl font-black text-white">{detay.genelToplam.toFixed(0)} ₺</p>
+                  <p className="text-[10px] text-gray-500 mt-1">{detay.genelAdet} ürün satıldı</p>
                 </div>
                 <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-5 text-center">
                   <p className="text-[10px] text-gray-500 uppercase font-bold mb-1">Nakit</p>
-                  <p className="text-2xl font-black text-emerald-400">{ozet.odemeTipleri.NAKIT.toFixed(0)} ₺</p>
+                  <p className="text-2xl font-black text-emerald-400">{detay.odemeTipleri.NAKIT.toFixed(0)} ₺</p>
                 </div>
                 <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-5 text-center">
                   <p className="text-[10px] text-gray-500 uppercase font-bold mb-1">Kart</p>
-                  <p className="text-2xl font-black text-blue-400">{ozet.odemeTipleri.KART.toFixed(0)} ₺</p>
+                  <p className="text-2xl font-black text-blue-400">{detay.odemeTipleri.KART.toFixed(0)} ₺</p>
                 </div>
                 <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-5 text-center">
                   <p className="text-[10px] text-gray-500 uppercase font-bold mb-1">İkram</p>
-                  <p className="text-2xl font-black text-amber-400">{ozet.odemeTipleri.IKRAM.toFixed(0)} ₺</p>
+                  <p className="text-2xl font-black text-amber-400">{detay.odemeTipleri.IKRAM.toFixed(0)} ₺</p>
                 </div>
               </div>
-              {ozet.toplamTutar > 0 && (
+              {detay.genelToplam > 0 && (
                 <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-4">
                   <p className="text-xs text-gray-500 font-bold mb-2">Ödeme Dağılımı</p>
                   <div className="flex h-4 rounded-full overflow-hidden">
-                    {ozet.odemeTipleri.NAKIT > 0 && <div className="bg-emerald-500" style={{ width: `${(ozet.odemeTipleri.NAKIT / ozet.toplamTutar) * 100}%` }} />}
-                    {ozet.odemeTipleri.KART > 0 && <div className="bg-blue-500" style={{ width: `${(ozet.odemeTipleri.KART / ozet.toplamTutar) * 100}%` }} />}
-                    {ozet.odemeTipleri.IKRAM > 0 && <div className="bg-amber-500" style={{ width: `${(ozet.odemeTipleri.IKRAM / ozet.toplamTutar) * 100}%` }} />}
+                    {detay.odemeTipleri.NAKIT > 0 && <div className="bg-emerald-500" style={{ width: `${(detay.odemeTipleri.NAKIT / detay.genelToplam) * 100}%` }} />}
+                    {detay.odemeTipleri.KART > 0 && <div className="bg-blue-500" style={{ width: `${(detay.odemeTipleri.KART / detay.genelToplam) * 100}%` }} />}
+                    {detay.odemeTipleri.IKRAM > 0 && <div className="bg-amber-500" style={{ width: `${(detay.odemeTipleri.IKRAM / detay.genelToplam) * 100}%` }} />}
                   </div>
                   <div className="flex justify-between mt-2 text-[10px]">
-                    <span className="text-emerald-400">Nakit %{((ozet.odemeTipleri.NAKIT / ozet.toplamTutar) * 100).toFixed(0)}</span>
-                    <span className="text-blue-400">Kart %{((ozet.odemeTipleri.KART / ozet.toplamTutar) * 100).toFixed(0)}</span>
-                    <span className="text-amber-400">İkram %{((ozet.odemeTipleri.IKRAM / ozet.toplamTutar) * 100).toFixed(0)}</span>
+                    <span className="text-emerald-400">Nakit %{((detay.odemeTipleri.NAKIT / detay.genelToplam) * 100).toFixed(0)}</span>
+                    <span className="text-blue-400">Kart %{((detay.odemeTipleri.KART / detay.genelToplam) * 100).toFixed(0)}</span>
+                    <span className="text-amber-400">İkram %{((detay.odemeTipleri.IKRAM / detay.genelToplam) * 100).toFixed(0)}</span>
                   </div>
                 </div>
               )}
-              {detay && detay.genelAdet > 0 && (
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-4 text-center">
-                    <p className="text-[10px] text-gray-500 uppercase font-bold">Satılan Ürün</p>
-                    <p className="text-2xl font-black text-white mt-1">{detay.genelAdet}</p>
-                  </div>
-                  <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-4 text-center">
-                    <p className="text-[10px] text-gray-500 uppercase font-bold">Ürün Çeşidi</p>
-                    <p className="text-2xl font-black text-white mt-1">{detay.urunBazli.length}</p>
-                  </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-4 text-center">
+                  <p className="text-[10px] text-gray-500 uppercase font-bold">Satılan Ürün</p>
+                  <p className="text-2xl font-black text-white mt-1">{detay.genelAdet}</p>
                 </div>
-              )}
+                <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-4 text-center">
+                  <p className="text-[10px] text-gray-500 uppercase font-bold">Ürün Çeşidi</p>
+                  <p className="text-2xl font-black text-white mt-1">{detay.urunBazli.length}</p>
+                </div>
+              </div>
             </div>
           )}
 

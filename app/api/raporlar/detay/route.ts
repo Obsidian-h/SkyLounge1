@@ -82,9 +82,20 @@ export async function GET(req: NextRequest) {
   let genelAdet = 0;
   for (const r of kayitlar) { genelToplam = genelToplam.add(new Decimal(r.toplam)); genelAdet += r.adet; }
 
+  // Ödeme tipleri
+  const tipMap = { NAKIT: new Decimal(0), KART: new Decimal(0), IKRAM: new Decimal(0) };
+  let odemeSayisi = 0;
+  for (const r of kayitlar) {
+    const t = r.odemeTip as keyof typeof tipMap;
+    if (tipMap[t] !== undefined) tipMap[t] = tipMap[t].add(new Decimal(r.toplam));
+    odemeSayisi++;
+  }
+
   return NextResponse.json({
     genelToplam: genelToplam.toNumber(),
     genelAdet,
+    odemeSayisi,
+    odemeTipleri: { NAKIT: tipMap.NAKIT.toNumber(), KART: tipMap.KART.toNumber(), IKRAM: tipMap.IKRAM.toNumber() },
     urunBazli,
     kategoriBazli,
     garsonBazli,
