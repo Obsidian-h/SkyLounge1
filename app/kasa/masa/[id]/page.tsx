@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
+import Numpad from "../../components/numpad";
 
 interface Kalem { id: number; adet: number; birimFiyat: string; not: string | null; urunId: number; urun: { id: number; ad: string }; }
 interface Siparis { id: number; durum: string; kalemler: Kalem[]; kullanici: { ad: string }; }
@@ -140,14 +141,6 @@ export default function KasaMasaPage() {
   // Uzun basma — aksiyon menüsü aç
   const urunLongPress = (urunId: number) => {
     setAksiyonUrunId(aksiyonUrunId === urunId ? null : urunId);
-  };
-
-  // Numpad tıkla
-  const numpadTikla = (val: string) => {
-    if (val === "C") { setNumpadDeger(""); return; }
-    if (val === "⌫") { setNumpadDeger(prev => prev.slice(0, -1)); return; }
-    if (val === "." && numpadDeger.includes(".")) return;
-    setNumpadDeger(prev => prev + val);
   };
 
   // Ödeme gönder
@@ -474,34 +467,17 @@ export default function KasaMasaPage() {
       {/* Numpad + Ödeme */}
       {kalan > 0 && (
         <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-4 space-y-3">
-          {/* Tutar gösterge */}
-          <div className="text-center">
-            <div className="text-3xl font-black text-white tracking-tight">
-              {numpadDeger || odenecekTutar.toFixed(0)}<span className="text-gray-500 text-xl ml-1">₺</span>
-            </div>
-            <p className="text-xs text-gray-500 mt-1">
-              {numpadDeger ? "Manuel tutar" : secimAktif ? "Seçili ürünler toplamı" : "Kalan hesap"}
-            </p>
-          </div>
-
-          {/* Numpad */}
-          <div className="grid grid-cols-4 gap-2">
-            {["1", "2", "3", "C", "4", "5", "6", "⌫", "7", "8", "9", ".", "00", "0", "000"].map((val) => (
-              <button key={val} onClick={() => numpadTikla(val)}
-                className={`flex items-center justify-center h-14 rounded-xl text-xl font-bold transition-all active:scale-90 ${
-                  val === "C" ? "bg-red-500/15 text-red-400 hover:bg-red-500/25"
-                    : val === "⌫" ? "bg-orange-500/15 text-orange-400 hover:bg-orange-500/25"
-                    : "bg-white/5 text-white hover:bg-white/10"
-                }`}>
-                {val}
-              </button>
-            ))}
-            {/* Hızlı tutar butonları */}
-            <button onClick={() => setNumpadDeger(kalan.toFixed(0))}
-              className="flex items-center justify-center h-14 rounded-xl text-sm font-bold bg-amber-500/15 text-amber-400 hover:bg-amber-500/25 active:scale-90 transition-all">
-              TAM
-            </button>
-          </div>
+          <Numpad
+            deger={numpadDeger}
+            onChange={setNumpadDeger}
+            placeholder={odenecekTutar.toFixed(0)}
+            altBilgi={numpadDeger ? "Manuel tutar" : secimAktif ? "Seçili ürünler toplamı" : "Kalan hesap"}
+          />
+          {/* TAM butonu */}
+          <button onClick={() => setNumpadDeger(kalan.toFixed(0))}
+            className="w-full h-12 rounded-xl text-sm font-bold bg-amber-500/15 text-amber-400 hover:bg-amber-500/25 active:scale-90 transition-all">
+            TAM ({kalan.toFixed(0)}₺)
+          </button>
 
           {/* Ödeme butonları */}
           <div className="grid grid-cols-3 gap-2">
@@ -572,48 +548,40 @@ export default function KasaMasaPage() {
       )}
 
       {/* Fiyat Değiştirme Modal */}
-      {fiyatAcik && fiyatUrunId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setFiyatAcik(false)}>
-          <div className="w-full max-w-sm rounded-2xl bg-[#1a1a2e] p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-lg font-black text-white text-center">💰 Fiyat Değiştir</h3>
-            <p className="text-center text-sm text-gray-400">{kalemler.find(k => k.urunId === fiyatUrunId)?.ad}</p>
-            <p className="text-center text-xs text-gray-500">
-              Mevcut: <span className="text-white font-bold">{kalemler.find(k => k.urunId === fiyatUrunId)?.birim.toFixed(0)}₺</span>
-            </p>
-
-            <input
-              type="number"
-              value={fiyatDeger}
-              onChange={(e) => setFiyatDeger(e.target.value)}
-              className="w-full rounded-xl bg-white/5 px-4 py-4 text-center text-3xl font-black text-white outline-none focus:ring-2 focus:ring-purple-500/50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
-              autoFocus
-            />
-
-            {fiyatDeger && parseFloat(fiyatDeger) !== kalemler.find(k => k.urunId === fiyatUrunId)?.birim && (
-              <p className="text-center text-sm text-purple-400 font-medium">
-                {kalemler.find(k => k.urunId === fiyatUrunId)?.birim.toFixed(0)}₺ → {parseFloat(fiyatDeger).toFixed(0)}₺
-                {(() => {
-                  const kalem = kalemler.find(k => k.urunId === fiyatUrunId);
-                  if (!kalem) return null;
-                  const fark = (parseFloat(fiyatDeger) - kalem.birim) * kalem.toplamAdet;
-                  return <span className={fark > 0 ? "text-red-400" : "text-emerald-400"}> ({fark > 0 ? "+" : ""}{fark.toFixed(0)}₺)</span>;
-                })()}
+      {fiyatAcik && fiyatUrunId && (() => {
+        const fiyatKalem = kalemler.find(k => k.urunId === fiyatUrunId);
+        const fiyatFark = fiyatKalem && fiyatDeger ? (parseFloat(fiyatDeger) - fiyatKalem.birim) * fiyatKalem.toplamAdet : 0;
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setFiyatAcik(false)}>
+            <div className="w-full max-w-sm rounded-2xl bg-[#1a1a2e] p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+              <h3 className="text-lg font-black text-white text-center">💰 Fiyat Değiştir</h3>
+              <p className="text-center text-sm text-gray-400">
+                {fiyatKalem?.ad} · Mevcut: <span className="text-white font-bold">{fiyatKalem?.birim.toFixed(0)}₺</span>
               </p>
-            )}
 
-            <div className="grid grid-cols-2 gap-2">
-              <button onClick={() => setFiyatAcik(false)}
-                className="rounded-xl bg-white/5 py-3.5 text-base font-bold text-gray-400 hover:bg-white/10 active:scale-95 transition-all">
-                İptal
-              </button>
-              <button onClick={fiyatDegistirUygula} disabled={odemeYukleniyor || !fiyatDeger || parseFloat(fiyatDeger) < 0}
-                className="rounded-xl bg-purple-500/20 py-3.5 text-base font-black text-purple-400 hover:bg-purple-500/30 active:scale-95 transition-all disabled:opacity-30">
-                💰 Uygula
-              </button>
+              <Numpad deger={fiyatDeger} onChange={setFiyatDeger} />
+
+              {fiyatDeger && fiyatKalem && parseFloat(fiyatDeger) !== fiyatKalem.birim && (
+                <p className="text-center text-sm text-purple-400 font-medium">
+                  {fiyatKalem.birim.toFixed(0)}₺ → {parseFloat(fiyatDeger).toFixed(0)}₺
+                  <span className={fiyatFark > 0 ? "text-red-400" : "text-emerald-400"}> ({fiyatFark > 0 ? "+" : ""}{fiyatFark.toFixed(0)}₺)</span>
+                </p>
+              )}
+
+              <div className="grid grid-cols-2 gap-2">
+                <button onClick={() => setFiyatAcik(false)}
+                  className="rounded-xl bg-white/5 py-3.5 text-base font-bold text-gray-400 hover:bg-white/10 active:scale-95 transition-all">
+                  İptal
+                </button>
+                <button onClick={fiyatDegistirUygula} disabled={odemeYukleniyor || !fiyatDeger || parseFloat(fiyatDeger) < 0}
+                  className="rounded-xl bg-purple-500/20 py-3.5 text-base font-black text-purple-400 hover:bg-purple-500/30 active:scale-95 transition-all disabled:opacity-30">
+                  💰 Uygula
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Masa Transfer Modal (tüm masa) */}
       {transferAcik && (
