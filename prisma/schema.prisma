@@ -29,7 +29,6 @@ enum OdemeTip {
   NAKIT
   KART
   IKRAM
-  DUZLEME
 }
 
 model Kullanici {

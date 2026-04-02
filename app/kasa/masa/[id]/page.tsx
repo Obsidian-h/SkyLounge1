@@ -29,9 +29,7 @@ export default function KasaMasaPage() {
   const [tasimaAdet, setTasimaAdet] = useState(0);
   const [masalar, setMasalar] = useState<{ id: number; no: number; durum: string }[]>([]);
 
-  // Düzleme modu
-  const [duzlemeAcik, setDuzlemeAcik] = useState(false);
-  const [duzlemeDeger, setDuzlemeDeger] = useState("");
+
 
   // Seçili ürünler: urunId → seçili adet
   const [seciliUrunler, setSeciliUrunler] = useState<Map<number, number>>(new Map());
@@ -178,31 +176,7 @@ export default function KasaMasaPage() {
     finally { setOdemeYukleniyor(false); }
   };
 
-  // Düzleme
-  const duzlemeYap = async () => {
-    const yeniToplam = parseFloat(duzlemeDeger);
-    if (isNaN(yeniToplam) || yeniToplam <= 0 || yeniToplam >= kalan) {
-      setBildirim("Geçersiz düzleme tutarı"); return;
-    }
-    const duzlemeFarki = kalan - yeniToplam;
-    setOdemeYukleniyor(true);
-    try {
-      const res = await fetch("/api/odeme", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ masaId, tip: "DUZLEME", tutar: duzlemeFarki }),
-      });
-      if (res.ok) {
-        setBildirim(`${kalan.toFixed(0)}₺ → ${yeniToplam.toFixed(0)}₺ düzlendi (${duzlemeFarki.toFixed(0)}₺ düzleme) ✓`);
-        setDuzlemeAcik(false);
-        setDuzlemeDeger("");
-        await yukle();
-      } else {
-        const data = await res.json();
-        setBildirim(data.hata || "Düzleme yapılamadı");
-      }
-    } catch { setBildirim("Bağlantı hatası"); }
-    finally { setOdemeYukleniyor(false); }
-  };
+
 
   // Ürün sil
   const urunSil = async (urunId: number) => {
@@ -427,13 +401,7 @@ export default function KasaMasaPage() {
         {secimAktif && <div className="flex justify-between text-sm"><span className="text-amber-400/70">Seçili ({Array.from(seciliUrunler.values()).reduce((a, b) => a + b, 0)} ürün)</span><span className="text-amber-400 font-bold text-lg">{seciliToplam.toFixed(0)}₺</span></div>}
         <div className="flex justify-between items-center pt-1 border-t border-white/5">
           <span className="text-white font-black text-xl">KALAN</span>
-          <div className="flex items-center gap-3">
-            <button onClick={() => { setDuzlemeAcik(true); setDuzlemeDeger(""); }}
-              className="rounded-lg bg-purple-500/15 px-3 py-1.5 text-xs font-bold text-purple-400 hover:bg-purple-500/25 active:scale-95 transition-all">
-              ✂️ Düzle
-            </button>
-            <span className="text-amber-400 font-black text-2xl">{kalan.toFixed(0)}₺</span>
-          </div>
+          <span className="text-amber-400 font-black text-2xl">{kalan.toFixed(0)}₺</span>
         </div>
       </div>
 
@@ -494,50 +462,13 @@ export default function KasaMasaPage() {
           {masa.odemeler.map((o) => (
             <div key={o.id} className="flex justify-between text-sm py-1.5">
               <span className={`font-medium ${
-                o.tip === "IKRAM" ? "text-amber-400" : o.tip === "DUZLEME" ? "text-purple-400" : "text-gray-400"
+                o.tip === "IKRAM" ? "text-amber-400" : "text-gray-400"
               }`}>
-                {o.tip === "NAKIT" ? "💵 Nakit" : o.tip === "KART" ? "💳 Kart" : o.tip === "IKRAM" ? "🎁 İkram" : "✂️ Düzleme"}
+                {o.tip === "NAKIT" ? "💵 Nakit" : o.tip === "KART" ? "💳 Kart" : "🎁 İkram"}
               </span>
               <span className="text-emerald-400 font-bold">{Number(o.tutar).toFixed(0)}₺</span>
             </div>
           ))}
-        </div>
-      )}
-
-      {/* Düzleme Modal */}
-      {duzlemeAcik && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setDuzlemeAcik(false)}>
-          <div className="w-full max-w-sm rounded-2xl bg-[#1a1a2e] p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-lg font-black text-white text-center">✂️ Hesap Düzle</h3>
-            <p className="text-center text-sm text-gray-400">Kalan: <span className="text-amber-400 font-bold">{kalan.toFixed(0)}₺</span></p>
-            <p className="text-center text-xs text-gray-500">Hesabı kaç TL yapmak istiyorsunuz?</p>
-
-            <input
-              type="number"
-              value={duzlemeDeger}
-              onChange={(e) => setDuzlemeDeger(e.target.value)}
-              placeholder={`Örn: ${Math.floor(kalan / 10) * 10}`}
-              className="w-full rounded-xl bg-white/5 px-4 py-4 text-center text-3xl font-black text-white outline-none focus:ring-2 focus:ring-purple-500/50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
-              autoFocus
-            />
-
-            {duzlemeDeger && parseFloat(duzlemeDeger) > 0 && parseFloat(duzlemeDeger) < kalan && (
-              <p className="text-center text-sm text-purple-400 font-medium">
-                {kalan.toFixed(0)}₺ → {parseFloat(duzlemeDeger).toFixed(0)}₺ · <span className="text-purple-300">{(kalan - parseFloat(duzlemeDeger)).toFixed(0)}₺ düzleme</span>
-              </p>
-            )}
-
-            <div className="grid grid-cols-2 gap-2">
-              <button onClick={() => setDuzlemeAcik(false)}
-                className="rounded-xl bg-white/5 py-3.5 text-base font-bold text-gray-400 hover:bg-white/10 active:scale-95 transition-all">
-                İptal
-              </button>
-              <button onClick={duzlemeYap} disabled={odemeYukleniyor || !duzlemeDeger || parseFloat(duzlemeDeger) >= kalan || parseFloat(duzlemeDeger) <= 0}
-                className="rounded-xl bg-purple-500/20 py-3.5 text-base font-black text-purple-400 hover:bg-purple-500/30 active:scale-95 transition-all disabled:opacity-30">
-                ✂️ Düzle
-              </button>
-            </div>
-          </div>
         </div>
       )}
 
