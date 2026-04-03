@@ -132,6 +132,14 @@ model OdemeKayit {
   createdAt   DateTime @default(now())
 }
 
+model Gider {
+  id        Int      @id @default(autoincrement())
+  aciklama  String
+  tutar     Decimal  @db.Decimal(10, 2)
+  kategori  String   @default("Genel")
+  createdAt DateTime @default(now())
+}
+
 model Ayar {
   id      Int    @id @default(autoincrement())
   anahtar String @unique
