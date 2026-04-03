@@ -211,20 +211,33 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 }
 
-/** Boş siparişleri temizle, masada hiç kalmadıysa BOS yap */
+/** Boş siparişleri temizle, masada hiç kalem kalmadıysa BOS yap */
 async function masaTemizle(tx: Prisma.TransactionClient, masaId: number): Promise<string> {
+  // Tüm aktif siparişleri kalemlerle birlikte çek
   const siparisler = await tx.siparis.findMany({
     where: { masaId, durum: { not: "IPTAL" } },
     include: { kalemler: true },
   });
+
+  // Kalemi olmayan siparişleri sil
   for (const s of siparisler) {
     if (s.kalemler.length === 0) {
       await tx.siparis.delete({ where: { id: s.id } });
     }
   }
 
-  const aktif = await tx.siparis.count({ where: { masaId, durum: { not: "IPTAL" }, kalemler: { some: {} } } });
-  if (aktif === 0) {
+  // Toplam kalan kalem sayısı
+  const toplamKalem = siparisler.reduce((t, s) => t + s.kalemler.length, 0);
+
+  if (toplamKalem === 0) {
+    // Masada hiç ürün kalmadı → temizle ve kapat
+    // İptal siparişleri de temizle
+    const tumSiparisler = await tx.siparis.findMany({ where: { masaId }, select: { id: true } });
+    const ids = tumSiparisler.map(s => s.id);
+    if (ids.length > 0) {
+      await tx.siparisKalem.deleteMany({ where: { siparisId: { in: ids } } });
+      await tx.siparis.deleteMany({ where: { id: { in: ids } } });
+    }
     await tx.odeme.deleteMany({ where: { masaId } });
     await tx.masa.update({ where: { id: masaId }, data: { durum: "BOS" } });
     return "BOS";
