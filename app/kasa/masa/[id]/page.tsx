@@ -53,6 +53,10 @@ export default function KasaMasaPage() {
   const [transferAcik, setTransferAcik] = useState(false);
   const ilkYukleme = useRef(true);
 
+  // Long press için
+  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressTriggered = useRef(false);
+
   const yukle = useCallback(async () => {
     try {
       const res = await fetch(`/api/masalar/${masaId}`);
@@ -162,6 +166,21 @@ export default function KasaMasaPage() {
   // Uzun basma — aksiyon menüsü aç
   const urunLongPress = (key: string) => {
     setAksiyonUrunId(aksiyonUrunId === key ? null : key);
+  };
+
+  const startLongPress = (key: string) => {
+    longPressTriggered.current = false;
+    longPressTimer.current = setTimeout(() => {
+      longPressTriggered.current = true;
+      urunLongPress(key);
+    }, 500);
+  };
+
+  const endLongPress = () => {
+    if (longPressTimer.current) {
+      clearTimeout(longPressTimer.current);
+      longPressTimer.current = null;
+    }
   };
 
   // Ödeme gönder
@@ -463,8 +482,14 @@ export default function KasaMasaPage() {
             <div key={k.key} className="relative">
               {/* Ana satır */}
               <div
-                onClick={() => !tamamenOdendi && urunTikla(k.key, k.urunId)}
+                onClick={() => { if (longPressTriggered.current) return; if (!tamamenOdendi) urunTikla(k.key, k.urunId); }}
                 onContextMenu={(e) => { e.preventDefault(); if (!tamamenOdendi) urunLongPress(k.key); }}
+                onTouchStart={() => { if (!tamamenOdendi) startLongPress(k.key); }}
+                onTouchEnd={endLongPress}
+                onTouchCancel={endLongPress}
+                onMouseDown={() => { if (!tamamenOdendi) startLongPress(k.key); }}
+                onMouseUp={endLongPress}
+                onMouseLeave={endLongPress}
                 className={`flex items-center justify-between py-3 px-4 rounded-xl transition-all select-none ${
                   tamamenOdendi
                     ? "bg-emerald-500/10 border-2 border-emerald-500/20 opacity-60 cursor-default"
