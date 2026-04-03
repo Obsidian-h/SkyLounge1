@@ -36,7 +36,9 @@ export default function KasaMasaPage() {
   const [fiyatUrunId, setFiyatUrunId] = useState<number | null>(null);
   const [fiyatDeger, setFiyatDeger] = useState("");
 
-
+  // Düzleme modal
+  const [duzleAcik, setDuzleAcik] = useState(false);
+  const [duzleDeger, setDuzleDeger] = useState("");
 
   // Sipariş ekleme
   const [siparisAcik, setSiparisAcik] = useState(false);
@@ -184,11 +186,10 @@ export default function KasaMasaPage() {
   };
 
   // Ödeme gönder
-  const odemeGonder = async (tip: "NAKIT" | "KART" | "IKRAM" | "DUZLEME") => {
+  const odemeGonder = async (tip: "NAKIT" | "KART") => {
     if (odemeYukleniyor) return;
-    const tutar = tip === "IKRAM" ? (secimAktif ? seciliToplam : 0) : odenecekTutar;
-    if (tip !== "IKRAM" && tip !== "DUZLEME" && (isNaN(tutar) || tutar <= 0)) { setBildirim("Geçerli tutar girin"); return; }
-    if (tip === "DUZLEME" && (isNaN(tutar) || tutar <= 0)) { setBildirim("Düzlenecek tutarı numpad'den girin"); return; }
+    const tutar = odenecekTutar;
+    if (isNaN(tutar) || tutar <= 0) { setBildirim("Geçerli tutar girin"); return; }
 
     // Seçili kalemleri gönder (parça hesap takibi için) — key'den urunId çıkar
     const odemeKalemler = secimAktif
@@ -209,8 +210,7 @@ export default function KasaMasaPage() {
         } else {
           setNumpadDeger("");
           await yukle();
-          const tipLabel: Record<string, string> = { NAKIT: "nakit", KART: "kart", IKRAM: "ikram", DUZLEME: "düzleme" };
-          setBildirim(`${tip === "IKRAM" ? "İkram" : tip === "DUZLEME" ? tutar + "₺ düzlendi" : tutar + "₺ " + tipLabel[tip]} alındı ✓`);
+          setBildirim(`${tutar}₺ ${tip === "NAKIT" ? "nakit" : "kart"} alındı ✓`);
         }
       } else { setBildirim(data.hata || "Ödeme yapılamadı"); }
     } catch { setBildirim("Bağlantı hatası"); }
@@ -586,7 +586,7 @@ export default function KasaMasaPage() {
           </button>
 
           {/* Ödeme butonları */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             <button onClick={() => odemeGonder("NAKIT")} disabled={odemeYukleniyor}
               className="rounded-xl bg-emerald-500/20 py-4 text-base font-black text-emerald-400 hover:bg-emerald-500/30 active:scale-95 transition-all disabled:opacity-50">
               💵 NAKİT
@@ -595,11 +595,7 @@ export default function KasaMasaPage() {
               className="rounded-xl bg-blue-500/20 py-4 text-base font-black text-blue-400 hover:bg-blue-500/30 active:scale-95 transition-all disabled:opacity-50">
               💳 KART
             </button>
-            <button onClick={() => odemeGonder("IKRAM")} disabled={odemeYukleniyor}
-              className="rounded-xl bg-amber-500/20 py-4 text-base font-black text-amber-400 hover:bg-amber-500/30 active:scale-95 transition-all disabled:opacity-50">
-              🎁 İKRAM
-            </button>
-            <button onClick={() => odemeGonder("DUZLEME")} disabled={odemeYukleniyor}
+            <button onClick={() => { setDuzleDeger(""); setDuzleAcik(true); }} disabled={odemeYukleniyor}
               className="rounded-xl bg-purple-500/20 py-4 text-base font-black text-purple-400 hover:bg-purple-500/30 active:scale-95 transition-all disabled:opacity-50">
               ✂️ DÜZLE
             </button>
@@ -621,6 +617,74 @@ export default function KasaMasaPage() {
               <span className="text-emerald-400 font-bold">{Number(o.tutar).toFixed(0)}₺</span>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Düzleme Modal */}
+      {duzleAcik && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setDuzleAcik(false)}>
+          <div className="w-full max-w-sm rounded-2xl bg-[#1a1a2e] p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-black text-white text-center">✂️ Hesap Düzle</h3>
+            <p className="text-center text-sm text-gray-400">
+              Kalan: <span className="text-amber-400 font-bold text-lg">{kalan.toFixed(0)}₺</span>
+            </p>
+            <p className="text-center text-xs text-gray-500">Hesabı kaç TL yapmak istiyorsunuz?</p>
+
+            <Numpad deger={duzleDeger} onChange={setDuzleDeger} placeholder="0" altBilgi="Yeni hesap tutarı" />
+
+            {(() => {
+              const yeni = parseFloat(duzleDeger) || 0;
+              if (yeni > 0 && yeni < kalan) {
+                const fark = kalan - yeni;
+                return (
+                  <div className="rounded-xl bg-purple-500/10 p-3 text-center">
+                    <p className="text-sm text-purple-400 font-medium">
+                      {kalan.toFixed(0)}₺ → {yeni.toFixed(0)}₺
+                    </p>
+                    <p className="text-lg font-black text-purple-400">{fark.toFixed(0)}₺ düzlenecek</p>
+                  </div>
+                );
+              }
+              return null;
+            })()}
+
+            <div className="grid grid-cols-2 gap-2">
+              <button onClick={() => setDuzleAcik(false)}
+                className="rounded-xl bg-white/5 py-4 text-base font-bold text-gray-400 hover:bg-white/10 active:scale-95 transition-all">
+                İptal
+              </button>
+              <button
+                onClick={async () => {
+                  const yeni = parseFloat(duzleDeger) || 0;
+                  if (yeni <= 0 || yeni >= kalan) { setBildirim("Geçersiz tutar"); return; }
+                  const fark = kalan - yeni;
+                  setOdemeYukleniyor(true);
+                  try {
+                    const res = await fetch("/api/odeme", {
+                      method: "POST", headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ masaId, tip: "DUZLEME", tutar: fark }),
+                    });
+                    const data = await res.json();
+                    if (res.ok) {
+                      setDuzleAcik(false);
+                      if (data.tamamen) {
+                        setBildirim("Masa kapatıldı ✓");
+                        setTimeout(() => router.push("/kasa"), 800);
+                      } else {
+                        setBildirim(`${kalan.toFixed(0)}₺ → ${yeni.toFixed(0)}₺ düzlendi ✓`);
+                        setNumpadDeger("");
+                        await yukle();
+                      }
+                    } else { setBildirim(data.hata || "Düzleme yapılamadı"); }
+                  } catch { setBildirim("Bağlantı hatası"); }
+                  finally { setOdemeYukleniyor(false); }
+                }}
+                disabled={odemeYukleniyor || !duzleDeger || (parseFloat(duzleDeger) || 0) <= 0 || (parseFloat(duzleDeger) || 0) >= kalan}
+                className="rounded-xl bg-purple-500/20 py-4 text-base font-black text-purple-400 hover:bg-purple-500/30 active:scale-95 transition-all disabled:opacity-30">
+                ✂️ Düzle
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
