@@ -9,7 +9,7 @@ import { Decimal } from "@prisma/client/runtime/library";
 export async function POST(req: NextRequest) {
   const k = await yetkiKontrol(["KASA", "ADMIN"]);
   if (!k) return NextResponse.json({ hata: "Yetkisiz" }, { status: 401 });
-  const { data: body, error } = await parseBody<{ masaId?: number; tip?: string; tutar?: number; kalemler?: Array<{ urunId: number; adet: number }> }>(req);
+  const { data: body, error } = await parseBody<{ masaId?: number; tip?: string; tutar?: number; kalemler?: Array<{ urunId: number; adet: number }>; seciliToplam?: number }>(req);
   if (error) return error;
   const { masaId, tip } = body;
   if (!masaId || !tip || !["NAKIT", "KART", "IKRAM", "DUZLEME"].includes(tip))
@@ -79,7 +79,7 @@ export async function POST(req: NextRequest) {
       }
 
       // Ödeme oluştur (geçici — masa kapanınca silinecek)
-      const odeme = await tx.odeme.create({
+      await tx.odeme.create({
         data: { masaId, kullaniciId: k.id, tip: tip as "NAKIT" | "KART" | "IKRAM" | "DUZLEME", tutar: new Decimal(odemeTutar), detay },
       });
 
@@ -94,7 +94,22 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      const toplamOdenen = oncekiOdenen.add(new Decimal(odemeTutar));
+      // Otomatik düzleme: seçili ürün toplamı > ödenen tutar ise farkı düzle
+      let duzlemeTutar = 0;
+      if (body.seciliToplam && tip !== "DUZLEME" && tip !== "IKRAM") {
+        const fark = body.seciliToplam - odemeTutar;
+        if (fark > 0.5) { // 0.5₺'den büyük farkları düzle (kuruş yuvarlama görmezden gel)
+          duzlemeTutar = fark;
+          await tx.odeme.create({
+            data: { masaId, kullaniciId: k.id, tip: "DUZLEME", tutar: new Decimal(duzlemeTutar), detay: `Otomatik düzleme (${odemeTutar}₺ ödendi, ${body.seciliToplam}₺ seçili)` },
+          });
+          await tx.odemeKayit.create({
+            data: { masaNo: masa.no, tip: "DUZLEME", tutar: new Decimal(duzlemeTutar), kasaAd: k.ad, detay: `Otomatik düzleme` },
+          });
+        }
+      }
+
+      const toplamOdenen = oncekiOdenen.add(new Decimal(odemeTutar)).add(new Decimal(duzlemeTutar));
       const tamamen = toplamOdenen.gte(toplamTutar);
 
       let guncelMasa = masa;

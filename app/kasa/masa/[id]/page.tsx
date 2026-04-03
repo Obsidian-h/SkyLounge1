@@ -200,7 +200,7 @@ export default function KasaMasaPage() {
     try {
       const res = await fetch("/api/odeme", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ masaId, tip, tutar, kalemler: odemeKalemler }),
+        body: JSON.stringify({ masaId, tip, tutar, kalemler: odemeKalemler, seciliToplam: secimAktif ? seciliToplam : undefined }),
       });
       const data = await res.json();
       if (res.ok) {
@@ -210,7 +210,9 @@ export default function KasaMasaPage() {
         } else {
           setNumpadDeger("");
           await yukle();
-          setBildirim(`${tutar}₺ ${tip === "NAKIT" ? "nakit" : "kart"} alındı ✓`);
+          const tipAd = tip === "NAKIT" ? "nakit" : "kart";
+          const fark = secimAktif && seciliToplam > tutar ? seciliToplam - tutar : 0;
+          setBildirim(fark > 0 ? `${tutar}₺ ${tipAd} + ${fark.toFixed(0)}₺ düzleme ✓` : `${tutar}₺ ${tipAd} alındı ✓`);
         }
       } else { setBildirim(data.hata || "Ödeme yapılamadı"); }
     } catch { setBildirim("Bağlantı hatası"); }
