@@ -150,8 +150,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           data: { masaNo: masa.no, tip: "IKRAM", tutar: ikramTutar, kasaAd: k.ad, detay: `${adet}x ${urunAd} ikram` },
         });
 
-        const tamamen = await masaKapanmaKontrol(tx, masaId, masa.no);
-        return { urunAd, islem, adet, masaDurum: tamamen ? "BOS" : "DOLU", hedefMasaId: undefined };
+        const masaDurum = await masaTemizle(tx, masaId);
+        return { urunAd, islem, adet, masaDurum, hedefMasaId: undefined };
       }
 
       // === SİL veya TAŞI: Ürünü kalemden çıkar ===
@@ -211,12 +211,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 }
 
-/** Boş siparişleri temizle, masada hiç kalem kalmadıysa BOS yap */
+/**
+ * Boş siparişleri temizle, masayı kapatma kontrolü yap.
+ * Masa kapanır eğer:
+ * 1. Masada hiç kalem kalmadıysa
+ * 2. Ödenen toplam >= kalan ürün toplamı (düzleme sonrası taşıma gibi)
+ */
 async function masaTemizle(tx: Prisma.TransactionClient, masaId: number): Promise<string> {
+  const masa = await tx.masa.findUnique({ where: { id: masaId } });
+  if (!masa) return "BOS";
+
   // Tüm aktif siparişleri kalemlerle birlikte çek
   const siparisler = await tx.siparis.findMany({
     where: { masaId, durum: { not: "IPTAL" } },
-    include: { kalemler: true },
+    include: { kalemler: { include: { urun: { include: { kategori: true } } } }, kullanici: { select: { ad: true } } },
   });
 
   // Kalemi olmayan siparişleri sil
@@ -226,61 +234,57 @@ async function masaTemizle(tx: Prisma.TransactionClient, masaId: number): Promis
     }
   }
 
-  // Toplam kalan kalem sayısı
-  const toplamKalem = siparisler.reduce((t, s) => t + s.kalemler.length, 0);
+  // Kalan kalemler
+  const kalanSiparisler = siparisler.filter(s => s.kalemler.length > 0);
+  const toplamKalem = kalanSiparisler.reduce((t, s) => t + s.kalemler.length, 0);
 
+  // Durum 1: Masada hiç ürün kalmadı
   if (toplamKalem === 0) {
-    // Masada hiç ürün kalmadı → temizle ve kapat
-    // İptal siparişleri de temizle
-    const tumSiparisler = await tx.siparis.findMany({ where: { masaId }, select: { id: true } });
-    const ids = tumSiparisler.map(s => s.id);
-    if (ids.length > 0) {
-      await tx.siparisKalem.deleteMany({ where: { siparisId: { in: ids } } });
-      await tx.siparis.deleteMany({ where: { id: { in: ids } } });
-    }
-    await tx.odeme.deleteMany({ where: { masaId } });
-    await tx.masa.update({ where: { id: masaId }, data: { durum: "BOS" } });
+    await masaKapat(tx, masaId, []);
     return "BOS";
   }
-  return "DOLU";
-}
 
-/** Toplam ödeme >= toplam ürün tutarı ise masayı kapat */
-async function masaKapanmaKontrol(tx: Prisma.TransactionClient, masaId: number, masaNo: number): Promise<boolean> {
-  const siparisler = await tx.siparis.findMany({
-    where: { masaId, durum: { not: "IPTAL" } },
-    include: { kalemler: { include: { urun: { include: { kategori: true } } } }, kullanici: { select: { ad: true } } },
-  });
-
-  let toplamTutar = 0;
-  for (const s of siparisler) for (const k of s.kalemler) toplamTutar += Number(k.birimFiyat) * k.adet;
+  // Durum 2: Ödenen >= kalan ürün toplamı (düzleme sonrası taşıma)
+  let urunToplam = 0;
+  for (const s of kalanSiparisler) for (const k of s.kalemler) urunToplam += Number(k.birimFiyat) * k.adet;
 
   const odemeler = await tx.odeme.findMany({ where: { masaId } });
-  let toplamOdenen = 0;
-  for (const o of odemeler) toplamOdenen += Number(o.tutar);
+  let odenenToplam = 0;
+  for (const o of odemeler) odenenToplam += Number(o.tutar);
 
-  if (toplamOdenen >= toplamTutar && toplamTutar > 0) {
-    for (const s of siparisler) {
+  if (odenenToplam >= urunToplam && urunToplam > 0) {
+    // Satış kayıtları oluştur ve masayı kapat
+    for (const s of kalanSiparisler) {
       for (const x of s.kalemler) {
         await tx.satisKayit.create({
           data: {
-            masaNo,
-            urunAd: x.urun.ad, kategoriAd: x.urun.kategori?.ad || "",
+            masaNo: masa.no, urunAd: x.urun.ad, kategoriAd: x.urun.kategori?.ad || "",
             adet: x.adet, birimFiyat: x.birimFiyat,
-            toplam: Number(x.birimFiyat) * x.adet,
-            garsonAd: s.kullanici?.ad || "",
+            toplam: Number(x.birimFiyat) * x.adet, garsonAd: s.kullanici?.ad || "",
           },
         });
       }
     }
-    const sipIds = siparisler.map(s => s.id);
-    if (sipIds.length) {
-      await tx.siparisKalem.deleteMany({ where: { siparisId: { in: sipIds } } });
-      await tx.siparis.deleteMany({ where: { id: { in: sipIds } } });
-    }
-    await tx.odeme.deleteMany({ where: { masaId } });
-    await tx.masa.update({ where: { id: masaId }, data: { durum: "BOS" } });
-    return true;
+    await masaKapat(tx, masaId, kalanSiparisler.map(s => s.id));
+    return "BOS";
   }
-  return false;
+
+  return "DOLU";
 }
+
+/** Masayı kapat — tüm siparişler, kalemler, ödemeler sil, masa BOS yap */
+async function masaKapat(tx: Prisma.TransactionClient, masaId: number, sipIds: number[]) {
+  if (sipIds.length === 0) {
+    // Tüm siparişleri bul (iptal dahil)
+    const tumSip = await tx.siparis.findMany({ where: { masaId }, select: { id: true } });
+    sipIds = tumSip.map(s => s.id);
+  }
+  if (sipIds.length > 0) {
+    await tx.siparisKalem.deleteMany({ where: { siparisId: { in: sipIds } } });
+    await tx.siparis.deleteMany({ where: { id: { in: sipIds } } });
+  }
+  await tx.odeme.deleteMany({ where: { masaId } });
+  await tx.masa.update({ where: { id: masaId }, data: { durum: "BOS" } });
+}
+
+
