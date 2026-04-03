@@ -12,13 +12,13 @@ export async function POST(req: NextRequest) {
   const { data: body, error } = await parseBody<{ masaId?: number; tip?: string; tutar?: number; kalemler?: Array<{ urunId: number; adet: number }> }>(req);
   if (error) return error;
   const { masaId, tip } = body;
-  if (!masaId || !tip || !["NAKIT", "KART", "IKRAM"].includes(tip))
+  if (!masaId || !tip || !["NAKIT", "KART", "IKRAM", "DUZLEME"].includes(tip))
     return NextResponse.json({ hata: "masaId ve ödeme tipi gerekli" }, { status: 400 });
 
   const rawTutar = Number(body.tutar) || 0;
   if (isNaN(rawTutar) || rawTutar < 0) return NextResponse.json({ hata: "Geçersiz tutar" }, { status: 400 });
   let odemeTutar = rawTutar;
-  if (tip !== "IKRAM" && odemeTutar <= 0)
+  if (tip !== "IKRAM" && tip !== "DUZLEME" && odemeTutar <= 0)
     return NextResponse.json({ hata: "Geçerli tutar gerekli" }, { status: 400 });
 
   try {
@@ -52,8 +52,14 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      // Düzleme: tutarı düzleme olarak kaydet
+      if (tip === "DUZLEME") {
+        const kalanT = toplamTutar.sub(oncekiOdenen).toNumber();
+        if (odemeTutar <= 0 || odemeTutar > kalanT) throw new Error("Düzleme tutarı kalan miktardan fazla olamaz");
+      }
+
       // Fazla ödeme kontrolü
-      if (tip !== "IKRAM") {
+      if (tip !== "IKRAM" && tip !== "DUZLEME") {
         const kalan = toplamTutar.sub(oncekiOdenen);
         if (new Decimal(odemeTutar).gt(kalan)) throw new Error("Tutar kalan miktardan fazla olamaz");
       }
@@ -74,14 +80,14 @@ export async function POST(req: NextRequest) {
 
       // Ödeme oluştur (geçici — masa kapanınca silinecek)
       const odeme = await tx.odeme.create({
-        data: { masaId, kullaniciId: k.id, tip: tip as "NAKIT" | "KART" | "IKRAM", tutar: new Decimal(odemeTutar), detay },
+        data: { masaId, kullaniciId: k.id, tip: tip as "NAKIT" | "KART" | "IKRAM" | "DUZLEME", tutar: new Decimal(odemeTutar), detay },
       });
 
       // Kalıcı ödeme kaydı (raporlama için — asla silinmez)
       await tx.odemeKayit.create({
         data: {
           masaNo: masa.no,
-          tip: tip as "NAKIT" | "KART" | "IKRAM",
+          tip: tip as "NAKIT" | "KART" | "IKRAM" | "DUZLEME",
           tutar: new Decimal(odemeTutar),
           kasaAd: k.ad,
           detay,

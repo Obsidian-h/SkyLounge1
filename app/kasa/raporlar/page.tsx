@@ -7,8 +7,9 @@ interface Rapor {
   gercekGelir: number;
   toplamGider: number;
   netKar: number;
-  odemeTipleri: { NAKIT: number; KART: number; IKRAM: number };
+  odemeTipleri: { NAKIT: number; KART: number; IKRAM: number; DUZLEME: number };
   ikramSayisi: number;
+  duzlemeSayisi: number;
   nargileAdet: number;
   nargileTutar: number;
   nargileSatislari: { ad: string; adet: number; tutar: number }[];
@@ -76,7 +77,7 @@ export default function KasaRaporlarPage() {
           </div>
 
           {/* Ödeme tipleri */}
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-4 text-center">
               <p className="text-xs text-gray-500">💵 Nakit</p>
               <p className="text-xl font-black text-white mt-1">{r.odemeTipleri.NAKIT.toFixed(0)}₺</p>
@@ -89,6 +90,11 @@ export default function KasaRaporlarPage() {
               <p className="text-xs text-amber-400/70">🎁 İkram</p>
               <p className="text-xl font-black text-amber-400 mt-1">{r.odemeTipleri.IKRAM.toFixed(0)}₺</p>
               <p className="text-[10px] text-amber-400/60">{r.ikramSayisi} adet</p>
+            </div>
+            <div className="rounded-2xl bg-purple-500/10 border border-purple-500/20 p-4 text-center">
+              <p className="text-xs text-purple-400/70">✂️ Düzle</p>
+              <p className="text-xl font-black text-purple-400 mt-1">{r.odemeTipleri.DUZLEME.toFixed(0)}₺</p>
+              <p className="text-[10px] text-purple-400/60">{r.duzlemeSayisi} adet</p>
             </div>
           </div>
 

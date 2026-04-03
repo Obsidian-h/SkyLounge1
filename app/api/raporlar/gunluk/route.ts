@@ -21,18 +21,21 @@ export async function GET(req: NextRequest) {
   ]);
 
   // Ödeme tipleri — kalıcı + aktif birleştir
-  const tipler = { NAKIT: new Decimal(0), KART: new Decimal(0), IKRAM: new Decimal(0) };
+  const tipler = { NAKIT: new Decimal(0), KART: new Decimal(0), IKRAM: new Decimal(0), DUZLEME: new Decimal(0) };
   let ikramSayisi = 0;
+  let duzlemeSayisi = 0;
 
   for (const o of odemeKayitlar) {
     const t = o.tip as keyof typeof tipler;
     if (tipler[t] !== undefined) tipler[t] = tipler[t].add(new Decimal(o.tutar));
     if (o.tip === "IKRAM") ikramSayisi++;
+    if (o.tip === "DUZLEME") duzlemeSayisi++;
   }
   for (const o of aktifOdemeler) {
     const t = o.tip as keyof typeof tipler;
     if (tipler[t] !== undefined) tipler[t] = tipler[t].add(new Decimal(o.tutar));
     if (o.tip === "IKRAM") ikramSayisi++;
+    if (o.tip === "DUZLEME") duzlemeSayisi++;
   }
 
   const gercekGelir = tipler.NAKIT.add(tipler.KART);
@@ -74,8 +77,9 @@ export async function GET(req: NextRequest) {
     gercekGelir: gercekGelir.toNumber(),
     toplamGider,
     netKar: gercekGelir.toNumber() - toplamGider,
-    odemeTipleri: { NAKIT: tipler.NAKIT.toNumber(), KART: tipler.KART.toNumber(), IKRAM: tipler.IKRAM.toNumber() },
+    odemeTipleri: { NAKIT: tipler.NAKIT.toNumber(), KART: tipler.KART.toNumber(), IKRAM: tipler.IKRAM.toNumber(), DUZLEME: tipler.DUZLEME.toNumber() },
     ikramSayisi,
+    duzlemeSayisi,
     nargileAdet,
     nargileTutar,
     nargileSatislari,

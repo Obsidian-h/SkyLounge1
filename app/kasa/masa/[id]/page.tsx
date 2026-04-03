@@ -184,10 +184,11 @@ export default function KasaMasaPage() {
   };
 
   // Ödeme gönder
-  const odemeGonder = async (tip: "NAKIT" | "KART" | "IKRAM") => {
+  const odemeGonder = async (tip: "NAKIT" | "KART" | "IKRAM" | "DUZLEME") => {
     if (odemeYukleniyor) return;
     const tutar = tip === "IKRAM" ? (secimAktif ? seciliToplam : 0) : odenecekTutar;
-    if (tip !== "IKRAM" && (isNaN(tutar) || tutar <= 0)) { setBildirim("Geçerli tutar girin"); return; }
+    if (tip !== "IKRAM" && tip !== "DUZLEME" && (isNaN(tutar) || tutar <= 0)) { setBildirim("Geçerli tutar girin"); return; }
+    if (tip === "DUZLEME" && (isNaN(tutar) || tutar <= 0)) { setBildirim("Düzlenecek tutarı numpad'den girin"); return; }
 
     // Seçili kalemleri gönder (parça hesap takibi için) — key'den urunId çıkar
     const odemeKalemler = secimAktif
@@ -208,7 +209,8 @@ export default function KasaMasaPage() {
         } else {
           setNumpadDeger("");
           await yukle();
-          setBildirim(`${tip === "IKRAM" ? "İkram" : tutar + "₺ " + (tip === "NAKIT" ? "nakit" : "kart")} alındı ✓`);
+          const tipLabel: Record<string, string> = { NAKIT: "nakit", KART: "kart", IKRAM: "ikram", DUZLEME: "düzleme" };
+          setBildirim(`${tip === "IKRAM" ? "İkram" : tip === "DUZLEME" ? tutar + "₺ düzlendi" : tutar + "₺ " + tipLabel[tip]} alındı ✓`);
         }
       } else { setBildirim(data.hata || "Ödeme yapılamadı"); }
     } catch { setBildirim("Bağlantı hatası"); }
@@ -584,7 +586,7 @@ export default function KasaMasaPage() {
           </button>
 
           {/* Ödeme butonları */}
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2">
             <button onClick={() => odemeGonder("NAKIT")} disabled={odemeYukleniyor}
               className="rounded-xl bg-emerald-500/20 py-4 text-base font-black text-emerald-400 hover:bg-emerald-500/30 active:scale-95 transition-all disabled:opacity-50">
               💵 NAKİT
@@ -597,6 +599,10 @@ export default function KasaMasaPage() {
               className="rounded-xl bg-amber-500/20 py-4 text-base font-black text-amber-400 hover:bg-amber-500/30 active:scale-95 transition-all disabled:opacity-50">
               🎁 İKRAM
             </button>
+            <button onClick={() => odemeGonder("DUZLEME")} disabled={odemeYukleniyor}
+              className="rounded-xl bg-purple-500/20 py-4 text-base font-black text-purple-400 hover:bg-purple-500/30 active:scale-95 transition-all disabled:opacity-50">
+              ✂️ DÜZLE
+            </button>
           </div>
         </div>
       )}
@@ -608,9 +614,9 @@ export default function KasaMasaPage() {
           {masa.odemeler.map((o) => (
             <div key={o.id} className="flex justify-between text-sm py-1.5">
               <span className={`font-medium ${
-                o.tip === "IKRAM" ? "text-amber-400" : "text-gray-400"
+                o.tip === "IKRAM" ? "text-amber-400" : o.tip === "DUZLEME" ? "text-purple-400" : "text-gray-400"
               }`}>
-                {o.tip === "NAKIT" ? "💵 Nakit" : o.tip === "KART" ? "💳 Kart" : "🎁 İkram"}
+                {o.tip === "NAKIT" ? "💵 Nakit" : o.tip === "KART" ? "💳 Kart" : o.tip === "DUZLEME" ? "✂️ Düzle" : "🎁 İkram"}
               </span>
               <span className="text-emerald-400 font-bold">{Number(o.tutar).toFixed(0)}₺</span>
             </div>
