@@ -8,7 +8,7 @@ interface Kalem { id: number; adet: number; birimFiyat: string; not: string | nu
 interface Siparis { id: number; durum: string; kalemler: Kalem[]; kullanici: { ad: string }; }
 interface Odeme { id: number; tip: string; tutar: string; detay: string | null; }
 interface MasaDetay { id: number; no: number; durum: string; siparislar: Siparis[]; odemeler: Odeme[]; }
-interface GrupluKalem { urunId: number; ad: string; toplamAdet: number; birim: number; toplam: number; key: string; }
+interface GrupluKalem { urunId: number; ad: string; toplamAdet: number; birim: number; toplam: number; key: string; notlar: string[]; }
 
 export default function KasaMasaPage() {
   const params = useParams();
@@ -118,8 +118,8 @@ export default function KasaMasaPage() {
         const f = Number(k.birimFiyat);
         const key = `${k.urunId}:${f}`;
         const m = kalemMap.get(key);
-        if (m) m.toplamAdet += k.adet;
-        else kalemMap.set(key, { urunId: k.urunId, ad: k.urun.ad, toplamAdet: k.adet, birim: f, toplam: 0, key });
+        if (m) { m.toplamAdet += k.adet; if (k.not) m.notlar.push(k.not); }
+        else kalemMap.set(key, { urunId: k.urunId, ad: k.urun.ad, toplamAdet: k.adet, birim: f, toplam: 0, key, notlar: k.not ? [k.not] : [] });
       }
     }
     const kl = Array.from(kalemMap.values()).map((k) => ({ ...k, toplam: k.birim * k.toplamAdet }));
@@ -522,6 +522,9 @@ export default function KasaMasaPage() {
                           {odenmisAdet > 0 && <span className="text-emerald-400/70"> · {odenmisAdet} ödendi</span>}
                           {secili > 0 && <span className="text-amber-400/70"> · {secili} seçili</span>}
                         </>
+                      )}
+                      {k.notlar.length > 0 && (
+                        <p className="text-xs text-amber-400/80 mt-0.5">📝 {k.notlar.join(", ")}</p>
                       )}
                     </div>
                   </div>

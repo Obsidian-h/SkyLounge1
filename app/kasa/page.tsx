@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 
 interface Masa { id: number; no: number; durum: "BOS" | "DOLU"; }
-interface Siparis { id: number; masaId: number; durum: string; createdAt: string; masa: { no: number }; kalemler: { adet: number; urun: { ad: string } }[]; kullanici: { ad: string }; }
+interface Siparis { id: number; masaId: number; durum: string; createdAt: string; masa: { no: number }; kalemler: { adet: number; not: string | null; urun: { ad: string } }[]; kullanici: { ad: string }; }
 
 export default function KasaPage() {
   const router = useRouter();
@@ -179,7 +179,10 @@ export default function KasaPage() {
 
                 <div className="space-y-0.5 mb-3">
                   {s.kalemler?.map((k, i) => (
-                    <p key={i} className="text-sm text-gray-300">{k.adet}x {k.urun.ad}</p>
+                    <div key={i}>
+                      <p className="text-sm text-gray-300">{k.adet}x {k.urun.ad}</p>
+                      {k.not && <p className="text-xs text-amber-400/80 ml-4">📝 {k.not}</p>}
+                    </div>
                   ))}
                 </div>
 
