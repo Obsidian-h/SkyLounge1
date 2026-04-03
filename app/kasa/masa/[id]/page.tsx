@@ -33,7 +33,6 @@ export default function KasaMasaPage() {
 
   // Fiyat değiştirme modal
   const [fiyatAcik, setFiyatAcik] = useState(false);
-  const [fiyatUrunId, setFiyatUrunId] = useState<number | null>(null);
   const [fiyatDeger, setFiyatDeger] = useState("");
 
   // Düzleme modal
@@ -200,7 +199,7 @@ export default function KasaMasaPage() {
     try {
       const res = await fetch("/api/odeme", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ masaId, tip, tutar, kalemler: odemeKalemler, seciliToplam: secimAktif ? seciliToplam : undefined }),
+        body: JSON.stringify({ masaId, tip, tutar, kalemler: odemeKalemler }),
       });
       const data = await res.json();
       if (res.ok) {
@@ -211,8 +210,8 @@ export default function KasaMasaPage() {
           setNumpadDeger("");
           await yukle();
           const tipAd = tip === "NAKIT" ? "nakit" : "kart";
-          const fark = secimAktif && seciliToplam > tutar ? seciliToplam - tutar : 0;
-          setBildirim(fark > 0 ? `${tutar}₺ ${tipAd} + ${fark.toFixed(0)}₺ düzleme ✓` : `${tutar}₺ ${tipAd} alındı ✓`);
+          const duzleme = data.duzlemeTutar || 0;
+          setBildirim(duzleme > 0 ? `${tutar}₺ ${tipAd} + ${duzleme.toFixed(0)}₺ düzleme ✓` : `${tutar}₺ ${tipAd} alındı ✓`);
         }
       } else { setBildirim(data.hata || "Ödeme yapılamadı"); }
     } catch { setBildirim("Bağlantı hatası"); }
@@ -318,7 +317,6 @@ export default function KasaMasaPage() {
   const fiyatDegistirBaslat = (key: string) => {
     const kalem = kalemler.find(k => k.key === key);
     if (!kalem) return;
-    setFiyatUrunId(kalem.urunId);
     setFiyatKey(key);
     setFiyatDeger("");
     setFiyatEksi(false);
@@ -328,7 +326,6 @@ export default function KasaMasaPage() {
 
   // Fiyat değiştir uygula
   const fiyatDegistirUygula = async () => {
-    if (!fiyatUrunId) return;
     const kalem = kalemler.find(k => k.key === fiyatKey);
     if (!kalem) return;
     const ekstra = parseFloat(fiyatDeger) || 0;
@@ -338,13 +335,13 @@ export default function KasaMasaPage() {
     try {
       const res = await fetch(`/api/masalar/${masaId}/kalem`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ islem: "fiyat", urunId: fiyatUrunId, adet: kalem.toplamAdet, yeniFiyat }),
+        body: JSON.stringify({ islem: "fiyat", urunId: kalem.urunId, adet: kalem.toplamAdet, yeniFiyat }),
       });
       const data = await res.json();
       if (res.ok) { setBildirim(data.mesaj); await yukle(); }
       else { setBildirim(data.hata || "Fiyat güncellenemedi"); }
     } catch { setBildirim("Bağlantı hatası"); }
-    finally { setOdemeYukleniyor(false); setFiyatAcik(false); setFiyatUrunId(null); setFiyatKey(null); }
+    finally { setOdemeYukleniyor(false); setFiyatAcik(false); setFiyatKey(null); }
   };
 
   // Fiş yazdır
@@ -370,6 +367,33 @@ export default function KasaMasaPage() {
     if (res.ok) { setBildirim("Masa taşındı ✓"); setTimeout(() => router.push("/kasa"), 800); }
     else { const d = await res.json(); setBildirim(d.hata || "Taşıma başarısız"); }
     setTransferAcik(false);
+  };
+
+  // Düzleme uygula
+  const duzleUygula = async () => {
+    const yeni = parseFloat(duzleDeger) || 0;
+    if (yeni < 0 || yeni >= kalan) { setBildirim("Geçersiz tutar"); return; }
+    const fark = kalan - yeni;
+    setOdemeYukleniyor(true);
+    try {
+      const res = await fetch("/api/odeme", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ masaId, tip: "DUZLEME", tutar: fark }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setDuzleAcik(false);
+        if (data.tamamen) {
+          setBildirim("Masa kapatıldı ✓");
+          setTimeout(() => router.push("/kasa"), 800);
+        } else {
+          setBildirim(`${kalan.toFixed(0)}₺ → ${yeni.toFixed(0)}₺ düzlendi ✓`);
+          setNumpadDeger("");
+          await yukle();
+        }
+      } else { setBildirim(data.hata || "Düzleme yapılamadı"); }
+    } catch { setBildirim("Bağlantı hatası"); }
+    finally { setOdemeYukleniyor(false); }
   };
 
   // Sipariş ekleme — menü aç
@@ -659,32 +683,8 @@ export default function KasaMasaPage() {
                 İptal
               </button>
               <button
-                onClick={async () => {
-                  const yeni = parseFloat(duzleDeger) || 0;
-                  if (yeni <= 0 || yeni >= kalan) { setBildirim("Geçersiz tutar"); return; }
-                  const fark = kalan - yeni;
-                  setOdemeYukleniyor(true);
-                  try {
-                    const res = await fetch("/api/odeme", {
-                      method: "POST", headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ masaId, tip: "DUZLEME", tutar: fark }),
-                    });
-                    const data = await res.json();
-                    if (res.ok) {
-                      setDuzleAcik(false);
-                      if (data.tamamen) {
-                        setBildirim("Masa kapatıldı ✓");
-                        setTimeout(() => router.push("/kasa"), 800);
-                      } else {
-                        setBildirim(`${kalan.toFixed(0)}₺ → ${yeni.toFixed(0)}₺ düzlendi ✓`);
-                        setNumpadDeger("");
-                        await yukle();
-                      }
-                    } else { setBildirim(data.hata || "Düzleme yapılamadı"); }
-                  } catch { setBildirim("Bağlantı hatası"); }
-                  finally { setOdemeYukleniyor(false); }
-                }}
-                disabled={odemeYukleniyor || !duzleDeger || (parseFloat(duzleDeger) || 0) <= 0 || (parseFloat(duzleDeger) || 0) >= kalan}
+                onClick={duzleUygula}
+                disabled={odemeYukleniyor || duzleDeger === "" || (parseFloat(duzleDeger) || 0) < 0 || (parseFloat(duzleDeger) || 0) >= kalan}
                 className="rounded-xl bg-purple-500/20 py-4 text-base font-black text-purple-400 hover:bg-purple-500/30 active:scale-95 transition-all disabled:opacity-30">
                 ✂️ Düzle
               </button>

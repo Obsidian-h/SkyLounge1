@@ -54,11 +54,14 @@ export default function KasaGiderlerPage() {
     finally { setKaydediyor(false); }
   };
 
+  const [silOnay, setSilOnay] = useState<number | null>(null);
+
   const giderSil = async (id: number) => {
     try {
       const res = await fetch(`/api/giderler/${id}`, { method: "DELETE" });
       if (res.ok) { setBildirim("Gider silindi ✓"); await yukle(); }
     } catch { setBildirim("Silinemedi"); }
+    finally { setSilOnay(null); }
   };
 
   return (
@@ -105,10 +108,23 @@ export default function KasaGiderlerPage() {
               </div>
               <div className="flex items-center gap-3">
                 <span className="text-lg font-black text-red-400">{Number(g.tutar).toFixed(0)}₺</span>
-                <button onClick={() => giderSil(g.id)}
-                  className="rounded-xl bg-red-500/10 p-2.5 text-red-400 hover:bg-red-500/20 active:scale-95 transition-all">
-                  🗑
-                </button>
+                {silOnay === g.id ? (
+                  <div className="flex gap-1">
+                    <button onClick={() => giderSil(g.id)}
+                      className="rounded-xl bg-red-500/20 px-3 py-2 text-sm font-bold text-red-400 hover:bg-red-500/30 active:scale-95 transition-all">
+                      Evet
+                    </button>
+                    <button onClick={() => setSilOnay(null)}
+                      className="rounded-xl bg-white/5 px-3 py-2 text-sm text-gray-400 hover:bg-white/10 active:scale-95 transition-all">
+                      Hayır
+                    </button>
+                  </div>
+                ) : (
+                  <button onClick={() => setSilOnay(g.id)}
+                    className="rounded-xl bg-red-500/10 p-2.5 text-red-400 hover:bg-red-500/20 active:scale-95 transition-all">
+                    🗑
+                  </button>
+                )}
               </div>
             </div>
           ))

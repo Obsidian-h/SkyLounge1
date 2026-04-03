@@ -6,10 +6,18 @@ import { getIO } from "@/lib/get-io";
 import { parseBody } from "@/lib/utils";
 import { Decimal } from "@prisma/client/runtime/library";
 
+interface OdemeBody {
+  masaId?: number;
+  tip?: string;
+  tutar?: number;
+  kalemler?: Array<{ urunId: number; adet: number }>;
+}
+
 export async function POST(req: NextRequest) {
   const k = await yetkiKontrol(["KASA", "ADMIN"]);
   if (!k) return NextResponse.json({ hata: "Yetkisiz" }, { status: 401 });
-  const { data: body, error } = await parseBody<{ masaId?: number; tip?: string; tutar?: number; kalemler?: Array<{ urunId: number; adet: number }>; seciliToplam?: number }>(req);
+
+  const { data: body, error } = await parseBody<OdemeBody>(req);
   if (error) return error;
   const { masaId, tip } = body;
   if (!masaId || !tip || !["NAKIT", "KART", "IKRAM", "DUZLEME"].includes(tip))
@@ -36,39 +44,50 @@ export async function POST(req: NextRequest) {
       });
 
       let toplamTutar = new Decimal(0);
-      for (const s of siparisler) for (const x of s.kalemler) toplamTutar = toplamTutar.add(new Decimal(x.birimFiyat).mul(x.adet));
+      const tumKalemler = siparisler.flatMap(s => s.kalemler);
+      for (const x of tumKalemler) toplamTutar = toplamTutar.add(new Decimal(x.birimFiyat).mul(x.adet));
 
       const odemeler = await tx.odeme.findMany({ where: { masaId } });
       let oncekiOdenen = new Decimal(0);
       for (const o of odemeler) oncekiOdenen = oncekiOdenen.add(new Decimal(o.tutar));
 
-      // İkram: tutar gönderilmişse onu kullan (ürün ikramı), yoksa kalan tamamı
+      const kalanTutar = toplamTutar.sub(oncekiOdenen);
+
+      // Seçili ürün toplamını SERVER-SIDE hesapla (client'a güvenme)
+      let seciliToplam = 0;
+      if (body.kalemler && body.kalemler.length > 0) {
+        for (const bk of body.kalemler) {
+          const kalem = tumKalemler.find(tk => tk.urunId === bk.urunId);
+          if (kalem) seciliToplam += Number(kalem.birimFiyat) * bk.adet;
+        }
+      }
+      const secimliBiOdeme = seciliToplam > 0;
+
+      // İkram
       if (tip === "IKRAM") {
         if (odemeTutar > 0) {
-          const kalanT = toplamTutar.sub(oncekiOdenen);
-          odemeTutar = Math.min(odemeTutar, kalanT.toNumber());
+          odemeTutar = Math.min(odemeTutar, kalanTutar.toNumber());
         } else {
-          odemeTutar = Math.max(0, toplamTutar.sub(oncekiOdenen).toNumber());
+          odemeTutar = Math.max(0, kalanTutar.toNumber());
         }
       }
 
-      // Düzleme: tutarı düzleme olarak kaydet
+      // Düzleme
       if (tip === "DUZLEME") {
-        const kalanT = toplamTutar.sub(oncekiOdenen).toNumber();
-        if (odemeTutar <= 0 || odemeTutar > kalanT) throw new Error("Düzleme tutarı kalan miktardan fazla olamaz");
+        if (odemeTutar <= 0 || odemeTutar > kalanTutar.toNumber())
+          throw new Error("Düzleme tutarı kalan miktardan fazla olamaz");
       }
 
       // Fazla ödeme kontrolü
       if (tip !== "IKRAM" && tip !== "DUZLEME") {
-        const kalan = toplamTutar.sub(oncekiOdenen);
-        if (new Decimal(odemeTutar).gt(kalan)) throw new Error("Tutar kalan miktardan fazla olamaz");
+        const limit = secimliBiOdeme ? new Decimal(seciliToplam) : kalanTutar;
+        if (new Decimal(odemeTutar).gt(limit))
+          throw new Error(`Tutar ${secimliBiOdeme ? "seçili ürün toplamından" : "kalan miktardan"} fazla olamaz`);
       }
 
-      // Detay — seçili kalemler varsa JSON olarak kaydet
-      const tumKalemler = siparisler.flatMap(s => s.kalemler);
+      // Detay
       let detay: string;
       if (body.kalemler && body.kalemler.length > 0) {
-        // Seçili ürün bilgisi ile kaydet (parça hesap takibi)
         const kalemDetay = body.kalemler.map(bk => {
           const urun = tumKalemler.find(tk => tk.urunId === bk.urunId);
           return { urunId: bk.urunId, adet: bk.adet, ad: urun?.urun.ad || "" };
@@ -78,60 +97,50 @@ export async function POST(req: NextRequest) {
         detay = tumKalemler.map(x => `${x.adet}x ${x.urun.ad}`).join(", ");
       }
 
-      // Ödeme oluştur (geçici — masa kapanınca silinecek)
+      // Ana ödeme
+      const tipCast = tip as "NAKIT" | "KART" | "IKRAM" | "DUZLEME";
       await tx.odeme.create({
-        data: { masaId, kullaniciId: k.id, tip: tip as "NAKIT" | "KART" | "IKRAM" | "DUZLEME", tutar: new Decimal(odemeTutar), detay },
+        data: { masaId, kullaniciId: k.id, tip: tipCast, tutar: new Decimal(odemeTutar), detay },
       });
-
-      // Kalıcı ödeme kaydı (raporlama için — asla silinmez)
       await tx.odemeKayit.create({
-        data: {
-          masaNo: masa.no,
-          tip: tip as "NAKIT" | "KART" | "IKRAM" | "DUZLEME",
-          tutar: new Decimal(odemeTutar),
-          kasaAd: k.ad,
-          detay,
-        },
+        data: { masaNo: masa.no, tip: tipCast, tutar: new Decimal(odemeTutar), kasaAd: k.ad, detay },
       });
 
-      // Otomatik düzleme: seçili ürün toplamı > ödenen tutar ise farkı düzle
+      // Otomatik düzleme: seçili toplam > ödenen → fark düzlenir
       let duzlemeTutar = 0;
-      if (body.seciliToplam && tip !== "DUZLEME" && tip !== "IKRAM") {
-        const fark = body.seciliToplam - odemeTutar;
-        if (fark > 0.5) { // 0.5₺'den büyük farkları düzle (kuruş yuvarlama görmezden gel)
+      if (secimliBiOdeme && tip !== "DUZLEME" && tip !== "IKRAM") {
+        const fark = seciliToplam - odemeTutar;
+        if (fark > 0.5) {
           duzlemeTutar = fark;
+          const duzDetay = `Otomatik düzleme (${odemeTutar}₺ ödendi, ${seciliToplam}₺ seçili)`;
           await tx.odeme.create({
-            data: { masaId, kullaniciId: k.id, tip: "DUZLEME", tutar: new Decimal(duzlemeTutar), detay: `Otomatik düzleme (${odemeTutar}₺ ödendi, ${body.seciliToplam}₺ seçili)` },
+            data: { masaId, kullaniciId: k.id, tip: "DUZLEME", tutar: new Decimal(duzlemeTutar), detay: duzDetay },
           });
           await tx.odemeKayit.create({
-            data: { masaNo: masa.no, tip: "DUZLEME", tutar: new Decimal(duzlemeTutar), kasaAd: k.ad, detay: `Otomatik düzleme` },
+            data: { masaNo: masa.no, tip: "DUZLEME", tutar: new Decimal(duzlemeTutar), kasaAd: k.ad, detay: duzDetay },
           });
         }
       }
 
+      // Toplam kontrol
       const toplamOdenen = oncekiOdenen.add(new Decimal(odemeTutar)).add(new Decimal(duzlemeTutar));
       const tamamen = toplamOdenen.gte(toplamTutar);
 
       let guncelMasa = masa;
       if (tamamen) {
-        // Kalıcı satış kayıtları (ürün bazlı — asla silinmez)
         for (const s of siparisler) {
           for (const x of s.kalemler) {
             await tx.satisKayit.create({
               data: {
-                masaNo: masa.no,
-                urunAd: x.urun.ad,
+                masaNo: masa.no, urunAd: x.urun.ad,
                 kategoriAd: x.urun.kategori?.ad || "",
-                adet: x.adet,
-                birimFiyat: x.birimFiyat,
+                adet: x.adet, birimFiyat: x.birimFiyat,
                 toplam: new Decimal(x.birimFiyat).mul(x.adet),
                 garsonAd: s.kullanici?.ad || "",
               },
             });
           }
         }
-
-        // Geçici verileri temizle
         const sipIds = siparisler.map(s => s.id);
         if (sipIds.length) {
           await tx.siparisKalem.deleteMany({ where: { siparisId: { in: sipIds } } });
@@ -141,7 +150,7 @@ export async function POST(req: NextRequest) {
         guncelMasa = await tx.masa.update({ where: { id: masaId }, data: { durum: "BOS" } });
       }
 
-      return { guncelMasa, tamamen };
+      return { guncelMasa, tamamen, duzlemeTutar };
     });
 
     const io = getIO();
@@ -149,7 +158,11 @@ export async function POST(req: NextRequest) {
       io.to("room:kasa").emit("odeme:yapildi", { masaId: result.guncelMasa.id, tutar: odemeTutar, tip });
       io.emit("masa:guncelle", { masaId: result.guncelMasa.id, durum: result.guncelMasa.durum });
     }
-    return NextResponse.json({ basarili: true, tamamen: result.tamamen }, { status: 201 });
+    return NextResponse.json({
+      basarili: true,
+      tamamen: result.tamamen,
+      duzlemeTutar: result.duzlemeTutar,
+    }, { status: 201 });
   } catch (e) {
     console.error("Ödeme hatası:", e);
     return NextResponse.json({ hata: e instanceof Error ? e.message : "Ödeme yapılamadı" }, { status: 400 });
