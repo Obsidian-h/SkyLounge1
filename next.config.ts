@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Experimental: faster page transitions
+  experimental: {
+    optimizePackageImports: ["react", "react-dom"],
+  },
+
   // Security headers
   async headers() {
     return [
