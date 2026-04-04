@@ -138,7 +138,7 @@ export default function GarsonMasaPage() {
               }`}
             >
               <span className="text-sm font-medium text-white leading-tight">{u.ad}</span>
-              <span className="mt-1 text-xs text-amber-400 font-bold">{Number(u.fiyat).toFixed(0)} ₺</span>
+              <span className="mt-1 text-xs text-amber-400 font-bold">{Number(u.fiyat).toFixed(0)}  TL</span>
 
               {/* Adet badge */}
               {sepetteki && (
@@ -186,7 +186,7 @@ export default function GarsonMasaPage() {
                     <span className="text-sm text-white truncate">{s.ad}</span>
                     {s.not && <span className="text-[10px] text-amber-400 truncate">📝 {s.not}</span>}
                   </div>
-                  <span className="text-xs text-gray-500">{s.fiyat} ₺</span>
+                  <span className="text-xs text-gray-500">{s.fiyat}  TL</span>
                 </div>
                 <div className="flex items-center gap-1">
                   {/* Not butonu */}
@@ -213,7 +213,7 @@ export default function GarsonMasaPage() {
             disabled={gonderiyor}
             className="w-full rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 py-4 text-base font-black text-black transition-all active:scale-[0.98] disabled:opacity-50"
           >
-            {gonderiyor ? "Gönderiliyor..." : `Sipariş Gönder · ${toplamAdet} ürün · ${toplam.toFixed(0)} ₺`}
+            {gonderiyor ? "Gönderiliyor..." : `Sipariş Gönder · ${toplamAdet} ürün · ${toplam.toFixed(0)}  TL`}
           </button>
         </div>
       )}

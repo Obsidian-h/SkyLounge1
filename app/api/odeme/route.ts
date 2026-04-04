@@ -112,7 +112,7 @@ export async function POST(req: NextRequest) {
         const fark = seciliToplam - odemeTutar;
         if (fark > 0.5) {
           duzlemeTutar = fark;
-          const duzDetay = `Otomatik düzleme (${odemeTutar}₺ ödendi, ${seciliToplam}₺ seçili)`;
+          const duzDetay = `Otomatik düzleme (${odemeTutar} TL ödendi, ${seciliToplam} TL seçili)`;
           await tx.odeme.create({
             data: { masaId, kullaniciId: k.id, tip: "DUZLEME", tutar: new Decimal(duzlemeTutar), detay: duzDetay },
           });

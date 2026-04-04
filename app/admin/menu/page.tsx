@@ -152,7 +152,7 @@ export default function MenuPage() {
                 {filtrelenmis.map((u, i) => (
                   <tr key={u.id} className={`border-b border-white/[0.03] ${i % 2 === 1 ? "bg-white/[0.02]" : ""}`}>
                     <td className="px-4 py-3 text-white font-medium">{u.ad}</td>
-                    <td className="px-4 py-3 text-right text-amber-400 font-bold">{Number(u.fiyat).toFixed(0)} ₺</td>
+                    <td className="px-4 py-3 text-right text-amber-400 font-bold">{Number(u.fiyat).toFixed(0)}  TL</td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-1">
                         <button onClick={() => urunAc(u)} className="rounded-lg bg-white/5 px-2.5 py-1 text-xs text-gray-400 hover:text-white hover:bg-white/10 transition-colors">Düzenle</button>
@@ -191,7 +191,7 @@ export default function MenuPage() {
             <h3 className="text-sm font-bold text-white">{urunModal.duzenle ? "Ürün Düzenle" : "Yeni Ürün"}</h3>
             <input autoFocus value={urunAd} onChange={e => setUrunAd(e.target.value)} placeholder="Ürün adı"
               className="w-full rounded-xl bg-white/5 px-4 py-3 text-sm text-white placeholder-gray-500 outline-none focus:ring-2 focus:ring-amber-500/50" />
-            <input type="number" value={urunFiyat} onChange={e => setUrunFiyat(e.target.value)} placeholder="Fiyat (₺)"
+            <input type="number" value={urunFiyat} onChange={e => setUrunFiyat(e.target.value)} placeholder="Fiyat ( TL)"
               className="w-full rounded-xl bg-white/5 px-4 py-3 text-sm text-white placeholder-gray-500 outline-none focus:ring-2 focus:ring-amber-500/50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
             <select value={urunKatId} onChange={e => setUrunKatId(Number(e.target.value))}
               className="w-full rounded-xl bg-white/5 px-4 py-3 text-sm text-white outline-none focus:ring-2 focus:ring-amber-500/50">

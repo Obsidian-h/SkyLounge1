@@ -101,7 +101,7 @@ export default function SiparisModal({ masaNo, masaId, masaDurum, onGonder, onKa
                   sepetteki ? "bg-amber-500/15 border-2 border-amber-500/40" : "bg-white/[0.04] border-2 border-transparent hover:bg-white/[0.07]"
                 }`}>
                 <span className="text-sm font-medium text-white leading-tight">{u.ad}</span>
-                <span className="mt-1 text-xs text-amber-400 font-bold">{Number(u.fiyat).toFixed(0)}₺</span>
+                <span className="mt-1 text-xs text-amber-400 font-bold">{Number(u.fiyat).toFixed(0)} TL</span>
                 {sepetteki && (
                   <div className="absolute -top-2 -right-2 flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-xs font-black text-black">{sepetteki.adet}</div>
                 )}
@@ -119,7 +119,7 @@ export default function SiparisModal({ masaNo, masaId, masaDurum, onGonder, onKa
               <div key={s.urunId} className="flex items-center justify-between">
                 <div>
                   <span className="text-sm text-white">{s.ad}</span>
-                  <span className="text-xs text-gray-500 ml-2">{s.fiyat}₺</span>
+                  <span className="text-xs text-gray-500 ml-2">{s.fiyat} TL</span>
                 </div>
                 <div className="flex items-center gap-1">
                   <button onClick={() => adetDegistir(s.urunId, -1)} className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/5 text-white text-lg font-bold active:scale-90">−</button>
@@ -131,7 +131,7 @@ export default function SiparisModal({ masaNo, masaId, masaDurum, onGonder, onKa
           </div>
           <button onClick={gonder} disabled={gonderiyor}
             className="w-full rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 py-4 text-base font-black text-black transition-all active:scale-[0.98] disabled:opacity-50">
-            {gonderiyor ? "Gönderiliyor..." : `Sipariş Gönder · ${adet} ürün · ${toplam.toFixed(0)}₺`}
+            {gonderiyor ? "Gönderiliyor..." : `Sipariş Gönder · ${adet} ürün · ${toplam.toFixed(0)} TL`}
           </button>
         </div>
       )}

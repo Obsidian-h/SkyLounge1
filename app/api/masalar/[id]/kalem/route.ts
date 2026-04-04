@@ -199,7 +199,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       }
     }
 
-    const mesajlar: Record<string, string> = { sil: "silindi", ikram: "ikram edildi", tasi: "taşındı", fiyat: `fiyatı ${body.yeniFiyat}₺ olarak güncellendi` };
+    const mesajlar: Record<string, string> = { sil: "silindi", ikram: "ikram edildi", tasi: "taşındı", fiyat: `fiyatı ${body.yeniFiyat} TL olarak güncellendi` };
     return NextResponse.json({
       basarili: true,
       mesaj: `${result.adet}x ${result.urunAd} ${mesajlar[result.islem] || "işlendi"}`,

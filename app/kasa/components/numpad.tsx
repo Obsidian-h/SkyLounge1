@@ -8,7 +8,7 @@ interface NumpadProps {
   altBilgi?: string;
 }
 
-export default function Numpad({ deger, onChange, suffix = "₺", placeholder, altBilgi }: NumpadProps) {
+export default function Numpad({ deger, onChange, suffix = " TL", placeholder, altBilgi }: NumpadProps) {
   const tikla = (val: string) => {
     if (val === "C") { onChange(""); return; }
     if (val === "⌫") { onChange(deger.slice(0, -1)); return; }

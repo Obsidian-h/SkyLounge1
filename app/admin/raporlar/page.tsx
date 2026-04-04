@@ -103,20 +103,20 @@ export default function RaporlarPage() {
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <div className="col-span-2 lg:col-span-1 rounded-2xl bg-gradient-to-br from-amber-500/20 to-orange-500/10 border border-amber-500/20 p-5 text-center">
                   <p className="text-[10px] text-amber-400/70 uppercase font-bold mb-1">Toplam Ciro</p>
-                  <p className="text-3xl font-black text-white">{detay.genelToplam.toFixed(0)} ₺</p>
+                  <p className="text-3xl font-black text-white">{detay.genelToplam.toFixed(0)}  TL</p>
                   <p className="text-[10px] text-gray-500 mt-1">{detay.genelAdet} ürün satıldı</p>
                 </div>
                 <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-5 text-center">
                   <p className="text-[10px] text-gray-500 uppercase font-bold mb-1">Nakit</p>
-                  <p className="text-2xl font-black text-emerald-400">{detay.odemeTipleri.NAKIT.toFixed(0)} ₺</p>
+                  <p className="text-2xl font-black text-emerald-400">{detay.odemeTipleri.NAKIT.toFixed(0)}  TL</p>
                 </div>
                 <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-5 text-center">
                   <p className="text-[10px] text-gray-500 uppercase font-bold mb-1">Kart</p>
-                  <p className="text-2xl font-black text-blue-400">{detay.odemeTipleri.KART.toFixed(0)} ₺</p>
+                  <p className="text-2xl font-black text-blue-400">{detay.odemeTipleri.KART.toFixed(0)}  TL</p>
                 </div>
                 <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-5 text-center">
                   <p className="text-[10px] text-gray-500 uppercase font-bold mb-1">İkram</p>
-                  <p className="text-2xl font-black text-amber-400">{detay.odemeTipleri.IKRAM.toFixed(0)} ₺</p>
+                  <p className="text-2xl font-black text-amber-400">{detay.odemeTipleri.IKRAM.toFixed(0)}  TL</p>
                 </div>
               </div>
               {detay.genelToplam > 0 && (
@@ -165,7 +165,7 @@ export default function RaporlarPage() {
                       <td className="px-4 py-2.5 text-white font-medium">{u.ad}</td>
                       <td className="px-4 py-2.5 text-gray-500">{u.kategori}</td>
                       <td className="px-4 py-2.5 text-right text-gray-300 font-bold">{u.adet}</td>
-                      <td className="px-4 py-2.5 text-right text-amber-400 font-bold">{u.toplam.toFixed(0)} ₺</td>
+                      <td className="px-4 py-2.5 text-right text-amber-400 font-bold">{u.toplam.toFixed(0)}  TL</td>
                     </tr>
                   ))}
                   {detay.urunBazli.length === 0 && <tr><td colSpan={5} className="px-4 py-12 text-center text-gray-600">Veri yok</td></tr>}
@@ -183,7 +183,7 @@ export default function RaporlarPage() {
                   <div key={k.ad} className="rounded-2xl bg-white/[0.04] border border-white/5 p-4">
                     <div className="flex items-center justify-between mb-2">
                       <span className="text-sm font-medium text-white">{k.ad}</span>
-                      <span className="text-sm font-bold text-amber-400">{k.toplam.toFixed(0)} ₺</span>
+                      <span className="text-sm font-bold text-amber-400">{k.toplam.toFixed(0)}  TL</span>
                     </div>
                     <div className="flex items-center gap-3">
                       <div className="flex-1 h-2 rounded-full bg-white/5 overflow-hidden">
@@ -208,7 +208,7 @@ export default function RaporlarPage() {
                     <span className="text-sm font-medium text-white">{g.ad}</span>
                     <p className="text-[10px] text-gray-500">{g.siparisSayisi} ürün satıldı</p>
                   </div>
-                  <span className="text-lg font-black text-amber-400">{g.toplam.toFixed(0)} ₺</span>
+                  <span className="text-lg font-black text-amber-400">{g.toplam.toFixed(0)}  TL</span>
                 </div>
               ))}
               {detay.garsonBazli.length === 0 && <p className="text-center text-gray-600 py-12">Veri yok</p>}
@@ -229,7 +229,7 @@ export default function RaporlarPage() {
                         style={{ height: `${Math.max(h, 2)}%` }}>
                         {s && s.toplam > 0 && (
                           <div className="absolute -top-8 left-1/2 -translate-x-1/2 hidden group-hover:block bg-[#1a1a2e] border border-white/10 rounded px-2 py-1 text-[10px] text-white whitespace-nowrap z-10">
-                            {s.toplam.toFixed(0)}₺ · {s.adet} adet
+                            {s.toplam.toFixed(0)} TL · {s.adet} adet
                           </div>
                         )}
                       </div>
@@ -255,7 +255,7 @@ export default function RaporlarPage() {
                     <tr key={m.masaNo} className={`border-b border-white/[0.03] ${i % 2 === 1 ? "bg-white/[0.02]" : ""}`}>
                       <td className="px-4 py-2.5 text-white font-bold">Masa {m.masaNo}</td>
                       <td className="px-4 py-2.5 text-right text-gray-400">{m.adet}</td>
-                      <td className="px-4 py-2.5 text-right text-amber-400 font-bold">{m.toplam.toFixed(0)} ₺</td>
+                      <td className="px-4 py-2.5 text-right text-amber-400 font-bold">{m.toplam.toFixed(0)}  TL</td>
                     </tr>
                   ))}
                   {detay.masaBazli.length === 0 && <tr><td colSpan={3} className="px-4 py-12 text-center text-gray-600">Veri yok</td></tr>}
@@ -286,7 +286,7 @@ export default function RaporlarPage() {
                           <td className="px-4 py-2.5 text-gray-500">{o.kasaAd}</td>
                           <td className={`px-4 py-2.5 font-bold ${o.tip === "NAKIT" ? "text-emerald-400" : o.tip === "KART" ? "text-blue-400" : "text-amber-400"}`}>{o.tip}</td>
                           <td className="px-4 py-2.5 text-gray-500 text-xs max-w-[250px] truncate">{o.detay || "—"}</td>
-                          <td className="px-4 py-2.5 text-right font-bold text-white">{o.tutar.toFixed(0)} ₺</td>
+                          <td className="px-4 py-2.5 text-right font-bold text-white">{o.tutar.toFixed(0)}  TL</td>
                         </tr>
                       ))}
                     </tbody>
