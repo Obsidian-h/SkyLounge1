@@ -352,27 +352,39 @@ export default function KasaMasaPage() {
         })}
       </div>
 
-      {/* Hesap özeti */}
-      <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-4 space-y-2">
-        <div className="flex justify-between text-sm"><span className="text-gray-500">Toplam</span><span className="text-white font-bold text-lg">{toplam.toFixed(0)}₺</span></div>
-        {odenen > 0 && <div className="flex justify-between text-sm"><span className="text-gray-500">Ödenen</span><span className="text-emerald-400 font-medium">-{odenen.toFixed(0)}₺</span></div>}
-        {secimAktif && <div className="flex justify-between text-sm"><span className="text-amber-400/70">Seçili ({seciliAdet} ürün)</span><span className="text-amber-400 font-bold text-lg">{seciliToplam.toFixed(0)}₺</span></div>}
-        <div className="flex justify-between items-center pt-1 border-t border-white/5">
-          <span className="text-white font-black text-xl">KALAN</span>
-          <span className="text-amber-400 font-black text-2xl">{kalan.toFixed(0)}₺</span>
-        </div>
-      </div>
-
-      {/* Numpad + Ödeme */}
+      {/* Ödeme Alanı */}
       {kalan > 0 && (
         <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-4 space-y-3">
-          <Numpad deger={numpadDeger} onChange={setNumpadDeger} placeholder={odenecekTutar.toFixed(0)} altBilgi={numpadDeger ? "Manuel tutar" : secimAktif ? "Seçili ürünler toplamı" : "Kalan hesap"} />
-          <button onClick={() => setNumpadDeger(kalan.toFixed(0))} className="w-full h-12 rounded-xl text-sm font-bold bg-amber-500/15 text-amber-400 hover:bg-amber-500/25 active:scale-90 transition-all">TAM ({kalan.toFixed(0)}₺)</button>
-          <div className="grid grid-cols-3 gap-2">
-            <button onClick={() => odemeGonder("NAKIT")} disabled={islemYukleniyor} className="rounded-xl bg-emerald-500/20 py-4 text-base font-black text-emerald-400 hover:bg-emerald-500/30 active:scale-95 transition-all disabled:opacity-50">💵 NAKİT</button>
-            <button onClick={() => odemeGonder("KART")} disabled={islemYukleniyor} className="rounded-xl bg-blue-500/20 py-4 text-base font-black text-blue-400 hover:bg-blue-500/30 active:scale-95 transition-all disabled:opacity-50">💳 KART</button>
-            <button onClick={() => setDuzleAcik(true)} disabled={islemYukleniyor} className="rounded-xl bg-purple-500/20 py-4 text-base font-black text-purple-400 hover:bg-purple-500/30 active:scale-95 transition-all disabled:opacity-50">✂️ DÜZLE</button>
+          {/* Kısa hesap özeti — sadece kısmi ödemede göster */}
+          {odenen > 0 && (
+            <div className="flex items-center justify-between text-sm pb-2 border-b border-white/5">
+              <span className="text-gray-500">Toplam {toplam.toFixed(0)}₺ · Ödenen <span className="text-emerald-400">{odenen.toFixed(0)}₺</span></span>
+              <span className="text-amber-400 font-black text-lg">Kalan {kalan.toFixed(0)}₺</span>
+            </div>
+          )}
+          {secimAktif && (
+            <div className="flex items-center justify-between text-sm pb-2 border-b border-white/5">
+              <span className="text-amber-400/70">Seçili {seciliAdet} ürün</span>
+              <span className="text-amber-400 font-bold">{seciliToplam.toFixed(0)}₺</span>
+            </div>
+          )}
+
+          <Numpad deger={numpadDeger} onChange={setNumpadDeger} placeholder={odenecekTutar.toFixed(0)} altBilgi={numpadDeger ? "Manuel tutar" : secimAktif ? "Seçili ürünler" : `Toplam ${toplam.toFixed(0)}₺`} />
+
+          <div className="grid grid-cols-4 gap-2">
+            <button onClick={() => setNumpadDeger(kalan.toFixed(0))} className="rounded-xl h-14 text-sm font-bold bg-amber-500/15 text-amber-400 hover:bg-amber-500/25 active:scale-90 transition-all">TAM</button>
+            <button onClick={() => odemeGonder("NAKIT")} disabled={islemYukleniyor} className="rounded-xl h-14 text-base font-black text-emerald-400 bg-emerald-500/20 hover:bg-emerald-500/30 active:scale-95 transition-all disabled:opacity-50">💵</button>
+            <button onClick={() => odemeGonder("KART")} disabled={islemYukleniyor} className="rounded-xl h-14 text-base font-black text-blue-400 bg-blue-500/20 hover:bg-blue-500/30 active:scale-95 transition-all disabled:opacity-50">💳</button>
+            <button onClick={() => setDuzleAcik(true)} disabled={islemYukleniyor} className="rounded-xl h-14 text-base font-black text-purple-400 bg-purple-500/20 hover:bg-purple-500/30 active:scale-95 transition-all disabled:opacity-50">✂️</button>
           </div>
+        </div>
+      )}
+
+      {/* Masa kapalıysa toplam göster */}
+      {kalan <= 0 && toplam > 0 && (
+        <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/20 p-4 text-center">
+          <p className="text-emerald-400 font-black text-lg">Hesap Kapalı ✓</p>
+          <p className="text-sm text-gray-400">Toplam: {toplam.toFixed(0)}₺ · Ödenen: {odenen.toFixed(0)}₺</p>
         </div>
       )}
 
