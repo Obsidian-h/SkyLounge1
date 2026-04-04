@@ -72,7 +72,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
               kullaniciId: k.id,
               durum: "BEKLIYOR",
               kalemler: {
-                create: [{ urunId: bk.urunId, adet: bk.adet, birimFiyat: kalemler[0].birimFiyat, not: `M${masa.no}'den taşındı` }],
+                create: [{ urunId: bk.urunId, adet: bk.adet, birimFiyat: kalemler[0].birimFiyat, not: kalemler[0].not || null }],
               },
             },
           });
@@ -199,7 +199,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             kullaniciId: k.id,
             durum: "BEKLIYOR",
             kalemler: {
-              create: [{ urunId, adet, birimFiyat, not: `M${masa.no}'den taşındı` }],
+              create: [{ urunId, adet, birimFiyat, not: kalemler[0].not || null }],
             },
           },
         });
