@@ -7,27 +7,27 @@ interface KategoriSatis { ad: string; adet: number; toplam: number; }
 interface GarsonSatis { ad: string; siparisSayisi: number; toplam: number; }
 interface SaatSatis { saat: number; adet: number; toplam: number; }
 interface MasaSatis { masaNo: number; adet: number; toplam: number; }
-
 interface OdemeKayitItem { id: number; masaNo: number; tip: string; tutar: number; kasaAd: string; detay: string | null; createdAt: string; }
 
 interface DetayRapor {
-  genelToplam: number; genelAdet: number; odemeSayisi: number;
-  odemeTipleri: { NAKIT: number; KART: number; IKRAM: number };
-  urunBazli: UrunSatis[]; kategoriBazli: KategoriSatis[];
-  garsonBazli: GarsonSatis[]; saatBazli: SaatSatis[]; masaBazli: MasaSatis[];
+  genelToplam: number;
+  genelAdet: number;
+  odemeSayisi: number;
+  odemeTipleri: { NAKIT: number; KART: number; IKRAM: number; DUZLEME: number };
+  urunBazli: UrunSatis[];
+  kategoriBazli: KategoriSatis[];
+  garsonBazli: GarsonSatis[];
+  saatBazli: SaatSatis[];
+  masaBazli: MasaSatis[];
   sonOdemeler: OdemeKayitItem[];
 }
 
-interface OzetRapor { toplamOdeme: number; toplamTutar: number; odemeTipleri: { NAKIT: number; KART: number; IKRAM: number }; }
-
 type Periyot = "bugun" | "hafta" | "ay";
-type Sekme = "ozet" | "urunler" | "kategoriler" | "garsonlar" | "saatler" | "masalar" | "odemeler";
 
 function tarihAraligi(p: Periyot, tarih: string): { bas: string; bit: string } {
   if (p === "bugun") return { bas: tarih, bit: tarih };
-  const bugun = new Date();
-  const bit = bugun.toISOString().split("T")[0];
-  const d = new Date(bugun);
+  const d = new Date();
+  const bit = d.toISOString().split("T")[0];
   d.setDate(d.getDate() - (p === "hafta" ? 6 : 29));
   return { bas: d.toISOString().split("T")[0], bit };
 }
@@ -38,7 +38,6 @@ function tarihF(iso: string) { return new Date(iso).toLocaleDateString("tr-TR", 
 export default function RaporlarPage() {
   const [periyot, setPeriyot] = useState<Periyot>("bugun");
   const [tarih, setTarih] = useState(new Date().toISOString().split("T")[0]);
-  const [sekme, setSekme] = useState<Sekme>("ozet");
   const [detay, setDetay] = useState<DetayRapor | null>(null);
   const [yukleniyor, setYukleniyor] = useState(true);
 
@@ -46,257 +45,244 @@ export default function RaporlarPage() {
     setYukleniyor(true);
     try {
       const { bas, bit } = tarihAraligi(periyot, tarih);
-
-      const dRes = await fetch(`/api/raporlar/detay?bas=${bas}&bit=${bit}`);
-      if (dRes.ok) setDetay(await dRes.json());
+      const res = await fetch(`/api/raporlar/detay?bas=${bas}&bit=${bit}`);
+      if (res.ok) setDetay(await res.json());
     } catch (e) { console.error(e); }
     finally { setYukleniyor(false); }
   }, [periyot, tarih]);
 
   useEffect(() => { yukle(); }, [yukle]);
 
-  const sekmeler: { key: Sekme; label: string }[] = [
-    { key: "ozet", label: "Özet" }, { key: "urunler", label: "Ürünler" },
-    { key: "kategoriler", label: "Kategoriler" }, { key: "garsonlar", label: "Garsonlar" },
-    { key: "saatler", label: "Saatler" }, { key: "masalar", label: "Masalar" },
-    { key: "odemeler", label: "Ödemeler" },
-  ];
+  if (yukleniyor) {
+    return <div className="flex items-center justify-center py-20"><div className="h-8 w-8 animate-spin rounded-full border-2 border-amber-400 border-t-transparent" /></div>;
+  }
 
-  const maxSaat = detay ? Math.max(...detay.saatBazli.map(s => s.toplam), 1) : 1;
+  const r = detay;
+  if (!r) return <p className="text-center text-gray-500 py-20">Veri yok</p>;
+
+  const gercekGelir = r.odemeTipleri.NAKIT + r.odemeTipleri.KART;
+  const maxSaat = Math.max(...r.saatBazli.map(s => s.toplam), 1);
 
   return (
-    <div>
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+    <div className="space-y-5">
+      {/* Baslik + Periyot */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-black text-white">Raporlar</h2>
         <div className="flex items-center gap-2">
           {(["bugun", "hafta", "ay"] as Periyot[]).map(p => (
             <button key={p} onClick={() => setPeriyot(p)}
-              className={`rounded-xl px-4 py-2 text-xs font-semibold transition-all ${periyot === p ? "bg-amber-500 text-black" : "bg-white/5 text-gray-400 hover:bg-white/10"}`}>
-              {p === "bugun" ? "Bugün" : p === "hafta" ? "7 Gün" : "30 Gün"}
+              className={`rounded-xl px-4 py-2.5 text-sm font-bold transition-all ${periyot === p ? "bg-amber-500 text-black" : "bg-white/5 text-gray-400"}`}>
+              {p === "bugun" ? "Bugun" : p === "hafta" ? "7 Gun" : "30 Gun"}
             </button>
           ))}
           {periyot === "bugun" && (
             <input type="date" value={tarih} onChange={e => setTarih(e.target.value)}
-              className="rounded-xl bg-white/5 px-3 py-2 text-xs text-white outline-none focus:ring-2 focus:ring-amber-500/50" />
+              className="rounded-xl bg-white/5 px-3 py-2 text-sm text-white border border-white/10 outline-none" />
           )}
         </div>
       </div>
 
-      {/* Sekmeler */}
-      <div className="flex gap-1 mb-5 overflow-x-auto pb-1">
-        {sekmeler.map(s => (
-          <button key={s.key} onClick={() => setSekme(s.key)}
-            className={`shrink-0 rounded-xl px-4 py-2 text-xs font-semibold transition-all ${sekme === s.key ? "bg-white/10 text-white" : "text-gray-500 hover:text-gray-300"}`}>
-            {s.label}
-          </button>
-        ))}
+      {/* Ana Kartlar */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kart baslik="Gercek Gelir" deger={`${gercekGelir.toFixed(0)} TL`} alt="Nakit + Kart" renk="emerald" buyuk />
+        <Kart baslik="Nakit" deger={`${r.odemeTipleri.NAKIT.toFixed(0)} TL`} renk="emerald" />
+        <Kart baslik="Kart" deger={`${r.odemeTipleri.KART.toFixed(0)} TL`} renk="blue" />
+        <Kart baslik="Toplam Ciro" deger={`${r.genelToplam.toFixed(0)} TL`} alt={`${r.genelAdet} urun`} renk="white" />
       </div>
 
-      {yukleniyor ? (
-        <div className="flex items-center justify-center py-20"><div className="h-8 w-8 animate-spin rounded-full border-2 border-amber-400 border-t-transparent" /></div>
-      ) : (
-        <>
-          {/* ÖZET */}
-          {sekme === "ozet" && detay && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <div className="col-span-2 lg:col-span-1 rounded-2xl bg-gradient-to-br from-amber-500/20 to-orange-500/10 border border-amber-500/20 p-5 text-center">
-                  <p className="text-[10px] text-amber-400/70 uppercase font-bold mb-1">Toplam Ciro</p>
-                  <p className="text-3xl font-black text-white">{detay.genelToplam.toFixed(0)}  TL</p>
-                  <p className="text-[10px] text-gray-500 mt-1">{detay.genelAdet} ürün satıldı</p>
-                </div>
-                <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-5 text-center">
-                  <p className="text-[10px] text-gray-500 uppercase font-bold mb-1">Nakit</p>
-                  <p className="text-2xl font-black text-emerald-400">{detay.odemeTipleri.NAKIT.toFixed(0)}  TL</p>
-                </div>
-                <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-5 text-center">
-                  <p className="text-[10px] text-gray-500 uppercase font-bold mb-1">Kart</p>
-                  <p className="text-2xl font-black text-blue-400">{detay.odemeTipleri.KART.toFixed(0)}  TL</p>
-                </div>
-                <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-5 text-center">
-                  <p className="text-[10px] text-gray-500 uppercase font-bold mb-1">İkram</p>
-                  <p className="text-2xl font-black text-amber-400">{detay.odemeTipleri.IKRAM.toFixed(0)}  TL</p>
-                </div>
-              </div>
-              {detay.genelToplam > 0 && (
-                <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-4">
-                  <p className="text-xs text-gray-500 font-bold mb-2">Ödeme Dağılımı</p>
-                  <div className="flex h-4 rounded-full overflow-hidden">
-                    {detay.odemeTipleri.NAKIT > 0 && <div className="bg-emerald-500" style={{ width: `${(detay.odemeTipleri.NAKIT / detay.genelToplam) * 100}%` }} />}
-                    {detay.odemeTipleri.KART > 0 && <div className="bg-blue-500" style={{ width: `${(detay.odemeTipleri.KART / detay.genelToplam) * 100}%` }} />}
-                    {detay.odemeTipleri.IKRAM > 0 && <div className="bg-amber-500" style={{ width: `${(detay.odemeTipleri.IKRAM / detay.genelToplam) * 100}%` }} />}
-                  </div>
-                  <div className="flex justify-between mt-2 text-[10px]">
-                    <span className="text-emerald-400">Nakit %{((detay.odemeTipleri.NAKIT / detay.genelToplam) * 100).toFixed(0)}</span>
-                    <span className="text-blue-400">Kart %{((detay.odemeTipleri.KART / detay.genelToplam) * 100).toFixed(0)}</span>
-                    <span className="text-amber-400">İkram %{((detay.odemeTipleri.IKRAM / detay.genelToplam) * 100).toFixed(0)}</span>
-                  </div>
-                </div>
-              )}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-4 text-center">
-                  <p className="text-[10px] text-gray-500 uppercase font-bold">Satılan Ürün</p>
-                  <p className="text-2xl font-black text-white mt-1">{detay.genelAdet}</p>
-                </div>
-                <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-4 text-center">
-                  <p className="text-[10px] text-gray-500 uppercase font-bold">Ürün Çeşidi</p>
-                  <p className="text-2xl font-black text-white mt-1">{detay.urunBazli.length}</p>
-                </div>
-              </div>
-            </div>
-          )}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kart baslik="Ikram" deger={`${r.odemeTipleri.IKRAM.toFixed(0)} TL`} renk="amber" />
+        <Kart baslik="Duzleme" deger={`${r.odemeTipleri.DUZLEME.toFixed(0)} TL`} renk="purple" />
+        <Kart baslik="Satilan Urun" deger={`${r.genelAdet}`} renk="white" />
+        <Kart baslik="Odeme Sayisi" deger={`${r.odemeSayisi}`} renk="white" />
+      </div>
 
-          {/* ÜRÜNLER */}
-          {sekme === "urunler" && detay && (
-            <div className="rounded-2xl bg-white/[0.04] border border-white/5 overflow-hidden">
-              <table className="w-full text-sm">
-                <thead><tr className="text-xs text-gray-500 border-b border-white/5">
-                  <th className="px-4 py-3 text-left font-medium">#</th>
-                  <th className="px-4 py-3 text-left font-medium">Ürün</th>
-                  <th className="px-4 py-3 text-left font-medium">Kategori</th>
-                  <th className="px-4 py-3 text-right font-medium">Adet</th>
-                  <th className="px-4 py-3 text-right font-medium">Toplam</th>
-                </tr></thead>
-                <tbody>
-                  {detay.urunBazli.map((u, i) => (
-                    <tr key={u.ad} className={`border-b border-white/[0.03] ${i % 2 === 1 ? "bg-white/[0.02]" : ""}`}>
-                      <td className="px-4 py-2.5 text-gray-600">{i + 1}</td>
-                      <td className="px-4 py-2.5 text-white font-medium">{u.ad}</td>
-                      <td className="px-4 py-2.5 text-gray-500">{u.kategori}</td>
-                      <td className="px-4 py-2.5 text-right text-gray-300 font-bold">{u.adet}</td>
-                      <td className="px-4 py-2.5 text-right text-amber-400 font-bold">{u.toplam.toFixed(0)}  TL</td>
-                    </tr>
-                  ))}
-                  {detay.urunBazli.length === 0 && <tr><td colSpan={5} className="px-4 py-12 text-center text-gray-600">Veri yok</td></tr>}
-                </tbody>
-              </table>
-            </div>
-          )}
+      {/* Odeme Dagilimi */}
+      {r.genelToplam > 0 && (
+        <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-4">
+          <p className="text-xs text-gray-500 font-bold mb-3">Odeme Dagilimi</p>
+          <div className="flex h-5 rounded-full overflow-hidden">
+            {r.odemeTipleri.NAKIT > 0 && <div className="bg-emerald-500" style={{ width: `${(r.odemeTipleri.NAKIT / r.genelToplam) * 100}%` }} />}
+            {r.odemeTipleri.KART > 0 && <div className="bg-blue-500" style={{ width: `${(r.odemeTipleri.KART / r.genelToplam) * 100}%` }} />}
+            {r.odemeTipleri.IKRAM > 0 && <div className="bg-amber-500" style={{ width: `${(r.odemeTipleri.IKRAM / r.genelToplam) * 100}%` }} />}
+            {r.odemeTipleri.DUZLEME > 0 && <div className="bg-purple-500" style={{ width: `${(r.odemeTipleri.DUZLEME / r.genelToplam) * 100}%` }} />}
+          </div>
+          <div className="flex flex-wrap gap-4 mt-2 text-xs">
+            <span className="text-emerald-400">Nakit %{((r.odemeTipleri.NAKIT / r.genelToplam) * 100).toFixed(0)}</span>
+            <span className="text-blue-400">Kart %{((r.odemeTipleri.KART / r.genelToplam) * 100).toFixed(0)}</span>
+            {r.odemeTipleri.IKRAM > 0 && <span className="text-amber-400">Ikram %{((r.odemeTipleri.IKRAM / r.genelToplam) * 100).toFixed(0)}</span>}
+            {r.odemeTipleri.DUZLEME > 0 && <span className="text-purple-400">Duzleme %{((r.odemeTipleri.DUZLEME / r.genelToplam) * 100).toFixed(0)}</span>}
+          </div>
+        </div>
+      )}
 
-          {/* KATEGORİLER */}
-          {sekme === "kategoriler" && detay && (
-            <div className="space-y-2 max-w-lg">
-              {detay.kategoriBazli.map(k => {
-                const oran = detay.genelToplam > 0 ? (k.toplam / detay.genelToplam) * 100 : 0;
-                return (
-                  <div key={k.ad} className="rounded-2xl bg-white/[0.04] border border-white/5 p-4">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-medium text-white">{k.ad}</span>
-                      <span className="text-sm font-bold text-amber-400">{k.toplam.toFixed(0)}  TL</span>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <div className="flex-1 h-2 rounded-full bg-white/5 overflow-hidden">
-                        <div className="h-full bg-amber-500 rounded-full" style={{ width: `${oran}%` }} />
-                      </div>
-                      <span className="text-[10px] text-gray-500 w-12 text-right">{k.adet} adet</span>
+      {/* Saatlik Grafik */}
+      {r.saatBazli.length > 0 && (
+        <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-4">
+          <p className="text-xs text-gray-500 font-bold mb-4">Saatlik Satis</p>
+          <div className="flex items-end gap-1 h-32">
+            {Array.from({ length: 24 }, (_, i) => {
+              const s = r.saatBazli.find(x => x.saat === i);
+              const h = s ? (s.toplam / maxSaat) * 100 : 0;
+              return (
+                <div key={i} className="flex-1 flex flex-col items-center gap-1">
+                  {s && s.toplam > 0 && <span className="text-[8px] text-gray-500">{s.toplam.toFixed(0)}</span>}
+                  <div className="w-full rounded-t bg-amber-500/60" style={{ height: `${Math.max(h, 1)}%` }} />
+                  <span className="text-[8px] text-gray-600">{String(i).padStart(2, "0")}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Urun Satislari */}
+      {r.urunBazli.length > 0 && (
+        <div className="rounded-2xl bg-white/[0.04] border border-white/5 overflow-hidden">
+          <div className="px-4 py-3 border-b border-white/5">
+            <p className="text-xs text-gray-500 font-bold">Urun Satislari</p>
+          </div>
+          <div className="max-h-80 overflow-y-auto">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-[#0f0f1a]">
+                <tr className="text-xs text-gray-500 border-b border-white/5">
+                  <th className="px-4 py-2 text-left">#</th>
+                  <th className="px-4 py-2 text-left">Urun</th>
+                  <th className="px-4 py-2 text-left">Kategori</th>
+                  <th className="px-4 py-2 text-right">Adet</th>
+                  <th className="px-4 py-2 text-right">Toplam</th>
+                </tr>
+              </thead>
+              <tbody>
+                {r.urunBazli.map((u, i) => (
+                  <tr key={u.ad} className={`border-b border-white/[0.03] ${i % 2 === 1 ? "bg-white/[0.02]" : ""}`}>
+                    <td className="px-4 py-2 text-gray-600">{i + 1}</td>
+                    <td className="px-4 py-2 text-white font-medium">{u.ad}</td>
+                    <td className="px-4 py-2 text-gray-500">{u.kategori}</td>
+                    <td className="px-4 py-2 text-right text-gray-300 font-bold">{u.adet}</td>
+                    <td className="px-4 py-2 text-right text-amber-400 font-bold">{u.toplam.toFixed(0)} TL</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Kategori + Garson yan yana */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        {/* Kategoriler */}
+        {r.kategoriBazli.length > 0 && (
+          <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-4">
+            <p className="text-xs text-gray-500 font-bold mb-3">Kategoriler</p>
+            <div className="space-y-2">
+              {r.kategoriBazli.map(k => (
+                <div key={k.ad} className="flex items-center justify-between">
+                  <div className="flex items-center gap-3 flex-1 min-w-0">
+                    <span className="text-sm text-white truncate">{k.ad}</span>
+                    <div className="flex-1 h-2 rounded-full bg-white/5 overflow-hidden">
+                      <div className="h-full bg-amber-500 rounded-full" style={{ width: `${r.genelToplam > 0 ? (k.toplam / r.genelToplam) * 100 : 0}%` }} />
                     </div>
                   </div>
-                );
-              })}
-              {detay.kategoriBazli.length === 0 && <p className="text-center text-gray-600 py-12">Veri yok</p>}
-            </div>
-          )}
-
-          {/* GARSONLAR */}
-          {sekme === "garsonlar" && detay && (
-            <div className="space-y-2 max-w-lg">
-              {detay.garsonBazli.map((g, i) => (
-                <div key={g.ad} className="flex items-center gap-4 rounded-2xl bg-white/[0.04] border border-white/5 p-4">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/5 text-lg font-black text-gray-400">{i + 1}</div>
-                  <div className="flex-1">
-                    <span className="text-sm font-medium text-white">{g.ad}</span>
-                    <p className="text-[10px] text-gray-500">{g.siparisSayisi} ürün satıldı</p>
+                  <div className="flex items-center gap-3 ml-3 shrink-0">
+                    <span className="text-xs text-gray-500">{k.adet} adet</span>
+                    <span className="text-sm font-bold text-amber-400 w-16 text-right">{k.toplam.toFixed(0)} TL</span>
                   </div>
-                  <span className="text-lg font-black text-amber-400">{g.toplam.toFixed(0)}  TL</span>
                 </div>
               ))}
-              {detay.garsonBazli.length === 0 && <p className="text-center text-gray-600 py-12">Veri yok</p>}
             </div>
-          )}
+          </div>
+        )}
 
-          {/* SAATLER */}
-          {sekme === "saatler" && detay && (
-            <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-4">
-              <p className="text-xs text-gray-500 font-bold mb-4">Saatlik Satış Yoğunluğu</p>
-              <div className="flex items-end gap-1 h-40">
-                {Array.from({ length: 24 }, (_, i) => {
-                  const s = detay.saatBazli.find(x => x.saat === i);
-                  const h = s ? (s.toplam / maxSaat) * 100 : 0;
+        {/* Garsonlar */}
+        {r.garsonBazli.length > 0 && (
+          <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-4">
+            <p className="text-xs text-gray-500 font-bold mb-3">Garsonlar</p>
+            <div className="space-y-2">
+              {r.garsonBazli.map((g, i) => (
+                <div key={g.ad} className="flex items-center gap-3">
+                  <span className="w-6 h-6 flex items-center justify-center rounded bg-white/5 text-xs font-bold text-gray-500">{i + 1}</span>
+                  <span className="text-sm text-white flex-1">{g.ad}</span>
+                  <span className="text-xs text-gray-500">{g.siparisSayisi} urun</span>
+                  <span className="text-sm font-bold text-amber-400 w-16 text-right">{g.toplam.toFixed(0)} TL</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Masa Bazli */}
+      {r.masaBazli.length > 0 && (
+        <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-4">
+          <p className="text-xs text-gray-500 font-bold mb-3">Masa Bazli</p>
+          <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-8">
+            {r.masaBazli.map(m => (
+              <div key={m.masaNo} className="rounded-xl bg-white/[0.04] p-3 text-center">
+                <p className="text-xs text-gray-500">M{m.masaNo}</p>
+                <p className="text-sm font-bold text-white">{m.toplam.toFixed(0)} TL</p>
+                <p className="text-[10px] text-gray-600">{m.adet} urun</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Son Odemeler */}
+      {r.sonOdemeler.length > 0 && (
+        <div className="rounded-2xl bg-white/[0.04] border border-white/5 overflow-hidden">
+          <div className="px-4 py-3 border-b border-white/5">
+            <p className="text-xs text-gray-500 font-bold">Son Odemeler</p>
+          </div>
+          <div className="max-h-80 overflow-y-auto">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-[#0f0f1a]">
+                <tr className="text-xs text-gray-500 border-b border-white/5">
+                  <th className="px-4 py-2 text-left">Saat</th>
+                  <th className="px-4 py-2 text-left">Masa</th>
+                  <th className="px-4 py-2 text-left">Kasa</th>
+                  <th className="px-4 py-2 text-left">Tip</th>
+                  <th className="px-4 py-2 text-left">Detay</th>
+                  <th className="px-4 py-2 text-right">Tutar</th>
+                </tr>
+              </thead>
+              <tbody>
+                {r.sonOdemeler.map((o, i) => {
+                  const tipRenk: Record<string, string> = { NAKIT: "text-emerald-400", KART: "text-blue-400", IKRAM: "text-amber-400", DUZLEME: "text-purple-400" };
                   return (
-                    <div key={i} className="flex-1 flex flex-col items-center gap-1">
-                      <div className="w-full rounded-t bg-amber-500/60 hover:bg-amber-500 transition-colors relative group"
-                        style={{ height: `${Math.max(h, 2)}%` }}>
-                        {s && s.toplam > 0 && (
-                          <div className="absolute -top-8 left-1/2 -translate-x-1/2 hidden group-hover:block bg-[#1a1a2e] border border-white/10 rounded px-2 py-1 text-[10px] text-white whitespace-nowrap z-10">
-                            {s.toplam.toFixed(0)} TL · {s.adet} adet
-                          </div>
-                        )}
-                      </div>
-                      <span className="text-[8px] text-gray-600">{String(i).padStart(2, "0")}</span>
-                    </div>
+                    <tr key={o.id} className={`border-b border-white/[0.03] ${i % 2 === 1 ? "bg-white/[0.02]" : ""}`}>
+                      <td className="px-4 py-2 text-gray-400">{tarihF(o.createdAt)} {saatF(o.createdAt)}</td>
+                      <td className="px-4 py-2 font-bold text-white">M{o.masaNo}</td>
+                      <td className="px-4 py-2 text-gray-500">{o.kasaAd}</td>
+                      <td className={`px-4 py-2 font-bold ${tipRenk[o.tip] || "text-gray-400"}`}>{o.tip}</td>
+                      <td className="px-4 py-2 text-gray-500 text-xs max-w-[200px] truncate">{o.detay || "-"}</td>
+                      <td className="px-4 py-2 text-right font-bold text-white">{o.tutar.toFixed(0)} TL</td>
+                    </tr>
                   );
                 })}
-              </div>
-            </div>
-          )}
-
-          {/* MASALAR */}
-          {sekme === "masalar" && detay && (
-            <div className="rounded-2xl bg-white/[0.04] border border-white/5 overflow-hidden">
-              <table className="w-full text-sm">
-                <thead><tr className="text-xs text-gray-500 border-b border-white/5">
-                  <th className="px-4 py-3 text-left font-medium">Masa</th>
-                  <th className="px-4 py-3 text-right font-medium">Ürün Adedi</th>
-                  <th className="px-4 py-3 text-right font-medium">Ciro</th>
-                </tr></thead>
-                <tbody>
-                  {detay.masaBazli.map((m, i) => (
-                    <tr key={m.masaNo} className={`border-b border-white/[0.03] ${i % 2 === 1 ? "bg-white/[0.02]" : ""}`}>
-                      <td className="px-4 py-2.5 text-white font-bold">Masa {m.masaNo}</td>
-                      <td className="px-4 py-2.5 text-right text-gray-400">{m.adet}</td>
-                      <td className="px-4 py-2.5 text-right text-amber-400 font-bold">{m.toplam.toFixed(0)}  TL</td>
-                    </tr>
-                  ))}
-                  {detay.masaBazli.length === 0 && <tr><td colSpan={3} className="px-4 py-12 text-center text-gray-600">Veri yok</td></tr>}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {/* ÖDEMELER */}
-          {sekme === "odemeler" && detay && (
-            <div className="rounded-2xl bg-white/[0.04] border border-white/5 overflow-hidden">
-              {detay.sonOdemeler.length === 0 ? <p className="px-4 py-12 text-center text-gray-600">Ödeme kaydı yok</p> : (
-                <div className="max-h-[60vh] overflow-y-auto">
-                  <table className="w-full text-sm">
-                    <thead className="sticky top-0 bg-[#0f0f1a]"><tr className="text-xs text-gray-500 border-b border-white/5">
-                      <th className="px-4 py-2 text-left font-medium">Tarih</th>
-                      <th className="px-4 py-2 text-left font-medium">Masa</th>
-                      <th className="px-4 py-2 text-left font-medium">Kasa</th>
-                      <th className="px-4 py-2 text-left font-medium">Tip</th>
-                      <th className="px-4 py-2 text-left font-medium">Detay</th>
-                      <th className="px-4 py-2 text-right font-medium">Tutar</th>
-                    </tr></thead>
-                    <tbody>
-                      {detay.sonOdemeler.map((o, i) => (
-                        <tr key={o.id} className={`border-b border-white/[0.03] ${i % 2 === 1 ? "bg-white/[0.02]" : ""}`}>
-                          <td className="px-4 py-2.5 text-gray-400">{tarihF(o.createdAt)} {saatF(o.createdAt)}</td>
-                          <td className="px-4 py-2.5 font-bold text-white">M{o.masaNo}</td>
-                          <td className="px-4 py-2.5 text-gray-500">{o.kasaAd}</td>
-                          <td className={`px-4 py-2.5 font-bold ${o.tip === "NAKIT" ? "text-emerald-400" : o.tip === "KART" ? "text-blue-400" : "text-amber-400"}`}>{o.tip}</td>
-                          <td className="px-4 py-2.5 text-gray-500 text-xs max-w-[250px] truncate">{o.detay || "—"}</td>
-                          <td className="px-4 py-2.5 text-right font-bold text-white">{o.tutar.toFixed(0)}  TL</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          )}
-        </>
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
+    </div>
+  );
+}
+
+/* Kart component */
+function Kart({ baslik, deger, alt, renk, buyuk }: { baslik: string; deger: string; alt?: string; renk: string; buyuk?: boolean }) {
+  const renkler: Record<string, string> = {
+    emerald: "from-emerald-500/20 to-emerald-500/5 border-emerald-500/20 text-emerald-400",
+    blue: "from-blue-500/20 to-blue-500/5 border-blue-500/20 text-blue-400",
+    amber: "from-amber-500/20 to-amber-500/5 border-amber-500/20 text-amber-400",
+    purple: "from-purple-500/20 to-purple-500/5 border-purple-500/20 text-purple-400",
+    white: "from-white/[0.04] to-white/[0.02] border-white/5 text-white",
+  };
+  return (
+    <div className={`rounded-2xl bg-gradient-to-br border p-4 text-center ${renkler[renk] || renkler.white} ${buyuk ? "col-span-2 lg:col-span-1" : ""}`}>
+      <p className="text-[10px] text-gray-500 uppercase font-bold mb-1">{baslik}</p>
+      <p className={`font-black ${buyuk ? "text-3xl" : "text-xl"}`}>{deger}</p>
+      {alt && <p className="text-[10px] text-gray-500 mt-1">{alt}</p>}
     </div>
   );
 }
