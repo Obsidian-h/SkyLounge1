@@ -54,7 +54,7 @@ export async function GET(req: NextRequest) {
   // --- SAAT BAZLI ---
   const saatMap = new Map<number, { saat: number; adet: number; toplam: Decimal }>();
   for (const r of satislar) {
-    const saat = new Date(r.createdAt).getHours();
+    const saat = (new Date(r.createdAt).getUTCHours() + 3) % 24; // UTC+3 Turkiye
     const m = saatMap.get(saat);
     if (m) { m.adet += r.adet; m.toplam = m.toplam.add(new Decimal(r.toplam)); }
     else saatMap.set(saat, { saat, adet: r.adet, toplam: new Decimal(r.toplam) });
