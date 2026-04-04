@@ -24,6 +24,7 @@ export default function KasaMasaPage() {
   const [tasimaAcik, setTasimaAcik] = useState(false);
   const [tasimaUrunId, setTasimaUrunId] = useState<number | null>(null);
   const [tasimaAdet, setTasimaAdet] = useState(0);
+  const [tasimaFiyat, setTasimaFiyat] = useState<number | null>(null);
   const [topluTasima, setTopluTasima] = useState(false);
   const [masalar, setMasalar] = useState<{ id: number; no: number; durum: string }[]>([]);
   const [fiyatAcik, setFiyatAcik] = useState(false);
@@ -145,7 +146,7 @@ export default function KasaMasaPage() {
     if (islemYukleniyor) return;
     const tutar = odenecekTutar;
     if (isNaN(tutar) || tutar <= 0) { setBildirim("Tutar girin"); return; }
-    const kalemlerP = secimAktif ? Array.from(seciliUrunler.entries()).map(([key, adet]) => ({ urunId: parseInt(key.split(":")[0]), adet })) : undefined;
+    const kalemlerP = secimAktif ? Array.from(seciliUrunler.entries()).map(([key, adet]) => ({ urunId: parseInt(key.split(":")[0]), adet, birimFiyat: parseFloat(key.split(":")[1]) })) : undefined;
     const data = await apiIslem("/api/odeme", { masaId, tip, tutar, kalemler: kalemlerP });
     if (data && !data.tamamen) {
       const d = data.duzlemeTutar || 0;
@@ -158,7 +159,7 @@ export default function KasaMasaPage() {
     if (!kalem) return;
     const max = islemMax(key);
     if (max <= 0) { setBildirim("Odenen urun silinemez"); return; }
-    apiIslem(`/api/masalar/${masaId}/kalem`, { islem: "sil", urunId: kalem.urunId, adet: Math.min(seciliUrunler.get(key) || max, max) });
+    apiIslem(`/api/masalar/${masaId}/kalem`, { islem: "sil", urunId: kalem.urunId, adet: Math.min(seciliUrunler.get(key) || max, max), birimFiyat: kalem.birim });
   };
 
   const urunIkram = (key: string) => {
@@ -166,7 +167,7 @@ export default function KasaMasaPage() {
     if (!kalem) return;
     const max = islemMax(key);
     if (max <= 0) { setBildirim("Odenen urun ikram edilemez"); return; }
-    apiIslem(`/api/masalar/${masaId}/kalem`, { islem: "ikram", urunId: kalem.urunId, adet: Math.min(seciliUrunler.get(key) || max, max) });
+    apiIslem(`/api/masalar/${masaId}/kalem`, { islem: "ikram", urunId: kalem.urunId, adet: Math.min(seciliUrunler.get(key) || max, max), birimFiyat: kalem.birim });
   };
 
   const urunTasiBaslat = (key: string) => {
@@ -176,6 +177,7 @@ export default function KasaMasaPage() {
     if (max <= 0) { setBildirim("Odenen urun tasinamaz"); return; }
     setTasimaUrunId(kalem.urunId);
     setTasimaAdet(Math.min(seciliUrunler.get(key) || max, max));
+    setTasimaFiyat(kalem.birim);
     setTopluTasima(false);
     fetch("/api/masalar").then(r => r.json()).then(setMasalar);
     setTasimaAcik(true);
@@ -189,9 +191,9 @@ export default function KasaMasaPage() {
 
   const tasimaYap = async (hedefMasaId: number) => {
     if (topluTasima) {
-      await apiIslem(`/api/masalar/${masaId}/kalem`, { islem: "toplu_tasi", kalemler: Array.from(seciliUrunler.entries()).map(([key, adet]) => ({ urunId: parseInt(key.split(":")[0]), adet })), hedefMasaId });
+      await apiIslem(`/api/masalar/${masaId}/kalem`, { islem: "toplu_tasi", kalemler: Array.from(seciliUrunler.entries()).map(([key, adet]) => ({ urunId: parseInt(key.split(":")[0]), adet, birimFiyat: parseFloat(key.split(":")[1]) })), hedefMasaId });
     } else {
-      await apiIslem(`/api/masalar/${masaId}/kalem`, { islem: "tasi", urunId: tasimaUrunId, adet: tasimaAdet, hedefMasaId });
+      await apiIslem(`/api/masalar/${masaId}/kalem`, { islem: "tasi", urunId: tasimaUrunId, adet: tasimaAdet, birimFiyat: tasimaFiyat, hedefMasaId });
     }
     setTasimaAcik(false);
     setTopluTasima(false);
@@ -201,7 +203,7 @@ export default function KasaMasaPage() {
     const kalem = kalemler.find(k => k.key === fiyatKey);
     if (!kalem) return;
     const secili = seciliUrunler.get(kalem.key) || kalem.toplamAdet;
-    await apiIslem(`/api/masalar/${masaId}/kalem`, { islem: "fiyat", urunId: kalem.urunId, adet: secili, yeniFiyat });
+    await apiIslem(`/api/masalar/${masaId}/kalem`, { islem: "fiyat", urunId: kalem.urunId, adet: secili, yeniFiyat, birimFiyat: kalem.birim });
     setFiyatAcik(false); setFiyatKey(null);
   };
 

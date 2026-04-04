@@ -10,7 +10,7 @@ interface OdemeBody {
   masaId?: number;
   tip?: string;
   tutar?: number;
-  kalemler?: Array<{ urunId: number; adet: number }>;
+  kalemler?: Array<{ urunId: number; adet: number; birimFiyat?: number }>;
 }
 
 export async function POST(req: NextRequest) {
@@ -54,19 +54,19 @@ export async function POST(req: NextRequest) {
       const kalanTutar = toplamTutar.sub(oncekiOdenen);
 
       // Seçili ürün toplamını SERVER-SIDE hesapla (client'a güvenme)
-      // Aynı üründen farklı fiyatlı kalemler olabilir (fiyat değiştirilmişse)
-      // Her kalem için toplam mevcut adeti ve fiyatı bul, en uygun eşleşmeyi yap
       let seciliToplam = 0;
       if (body.kalemler && body.kalemler.length > 0) {
         for (const bk of body.kalemler) {
-          // Aynı urunId'ye sahip tüm kalemleri topla, ağırlıklı ortalama fiyat hesapla
-          const eslesenler = tumKalemler.filter(tk => tk.urunId === bk.urunId);
-          if (eslesenler.length === 0) continue;
-          let toplamAdet = 0;
-          let toplamTutar = 0;
-          for (const e of eslesenler) { toplamAdet += e.adet; toplamTutar += Number(e.birimFiyat) * e.adet; }
-          const ortFiyat = toplamAdet > 0 ? toplamTutar / toplamAdet : 0;
-          seciliToplam += ortFiyat * bk.adet;
+          let fiyat: number;
+          if (bk.birimFiyat !== undefined) {
+            // Client fiyat bilgisi gönderdi — doğrula
+            const dogrulama = tumKalemler.find(tk => tk.urunId === bk.urunId && Number(tk.birimFiyat) === bk.birimFiyat);
+            fiyat = dogrulama ? bk.birimFiyat : Number(tumKalemler.find(tk => tk.urunId === bk.urunId)?.birimFiyat || 0);
+          } else {
+            // Fiyat bilgisi yok — ilk eşleşeni al
+            fiyat = Number(tumKalemler.find(tk => tk.urunId === bk.urunId)?.birimFiyat || 0);
+          }
+          seciliToplam += fiyat * bk.adet;
         }
       }
       const secimliBiOdeme = seciliToplam > 0;

@@ -21,7 +21,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     adet?: number;
     hedefMasaId?: number;
     yeniFiyat?: number;
-    kalemler?: Array<{ urunId: number; adet: number }>;
+    birimFiyat?: number;
+    kalemler?: Array<{ urunId: number; adet: number; birimFiyat?: number }>;
   }>(req);
   if (error) return error;
 
@@ -41,12 +42,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         if (!hedefMasa) throw new Error("Hedef masa bulunamadı");
 
         const tasinanlar: string[] = [];
+        const hedefKalemler: Array<{ urunId: number; adet: number; birimFiyat: number; not: string | null }> = [];
 
         for (const bk of body.kalemler!) {
+          // birimFiyat varsa sadece o fiyattaki kalemleri bul
+          const where: Record<string, unknown> = { urunId: bk.urunId, siparis: { masaId, durum: { not: "IPTAL" } } };
+          if (bk.birimFiyat !== undefined) where.birimFiyat = bk.birimFiyat;
+
           const kalemler = await tx.siparisKalem.findMany({
-            where: { urunId: bk.urunId, siparis: { masaId, durum: { not: "IPTAL" } } },
-            include: { urun: true },
-            orderBy: { id: "asc" },
+            where, include: { urun: true }, orderBy: { id: "asc" },
           });
           if (kalemler.length === 0) throw new Error(`Ürün bulunamadı: ${bk.urunId}`);
           const toplamMevcut = kalemler.reduce((t, k) => t + k.adet, 0);
@@ -65,20 +69,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             kalan -= dusmesi;
           }
 
-          // Hedef masaya ekle
-          await tx.siparis.create({
-            data: {
-              masaId: body.hedefMasaId!,
-              kullaniciId: k.id,
-              durum: "BEKLIYOR",
-              kalemler: {
-                create: [{ urunId: bk.urunId, adet: bk.adet, birimFiyat: kalemler[0].birimFiyat, not: kalemler[0].not || null }],
-              },
-            },
-          });
-
+          hedefKalemler.push({ urunId: bk.urunId, adet: bk.adet, birimFiyat: Number(kalemler[0].birimFiyat), not: kalemler[0].not || null });
           tasinanlar.push(`${bk.adet}x ${kalemler[0].urun.ad}`);
         }
+
+        // Hedef masaya tek siparis olarak ekle
+        await tx.siparis.create({
+          data: {
+            masaId: body.hedefMasaId!,
+            kullaniciId: k.id,
+            durum: "BEKLIYOR",
+            kalemler: { create: hedefKalemler },
+          },
+        });
 
         // Hedef masayı DOLU yap
         if (hedefMasa.durum === "BOS") {
@@ -117,8 +120,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const masa = await tx.masa.findUnique({ where: { id: masaId } });
       if (!masa) throw new Error("Masa bulunamadı");
 
+      const kalemWhere: Record<string, unknown> = { urunId, siparis: { masaId, durum: { not: "IPTAL" } } };
+      if (body.birimFiyat !== undefined) kalemWhere.birimFiyat = body.birimFiyat;
+
       const kalemler = await tx.siparisKalem.findMany({
-        where: { urunId, siparis: { masaId, durum: { not: "IPTAL" } } },
+        where: kalemWhere,
         include: { urun: { include: { kategori: true } }, siparis: { include: { kullanici: { select: { ad: true } } } } },
         orderBy: { id: "asc" },
       });
@@ -199,7 +205,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             kullaniciId: k.id,
             durum: "BEKLIYOR",
             kalemler: {
-              create: [{ urunId, adet, birimFiyat, not: kalemler[0].not || null }],
+              create: [{ urunId, adet, birimFiyat: kalemler[0].birimFiyat, not: kalemler[0].not || null }],
             },
           },
         });
