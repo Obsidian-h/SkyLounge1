@@ -12,6 +12,7 @@ RUN npm ci
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PRISMA_ENGINES_CHECKSUM_IGNORE_MISSING=1
+ENV JWT_SECRET=build-time-dummy-not-used-in-runtime
 RUN npx prisma generate
 RUN npm run build
 

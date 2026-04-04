@@ -379,7 +379,13 @@ export default function KasaMasaPage() {
                   </div>
                   <span className="text-emerald-400 font-bold">{Number(o.tutar).toFixed(0)} TL</span>
                 </div>
-                {o.detay && <p className="text-[10px] text-gray-500 mt-1 ml-1 truncate">{o.detay}</p>}
+                {o.detay && <p className="text-[10px] text-gray-500 mt-1 ml-1 truncate">{(() => {
+                  try {
+                    const parsed = JSON.parse(o.detay);
+                    if (Array.isArray(parsed)) return parsed.map((k: { adet: number; ad: string }) => `${k.adet}x ${k.ad}`).join(", ");
+                  } catch { /* string format */ }
+                  return o.detay;
+                })()}</p>}
               </div>
             );
           })}
