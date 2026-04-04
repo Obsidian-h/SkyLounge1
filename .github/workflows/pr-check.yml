@@ -1,0 +1,59 @@
+name: PR Check & AI Review
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: [main, develop]
+
+permissions:
+  pull-requests: write
+  contents: read
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          PRISMA_ENGINES_CHECKSUM_IGNORE_MISSING: 1
+
+      - name: Lint
+        run: npm run lint --if-present
+
+      - name: Type check
+        run: npx tsc --noEmit
+        env:
+          PRISMA_ENGINES_CHECKSUM_IGNORE_MISSING: 1
+
+  docker-build-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify Docker build
+        run: docker build -t skyline-test .
+
+  ai-review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Z.ai Code Review
+        uses: tarmojussila/zai-code-review@v0.3.0
+        with:
+          ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
+          ZAI_MODEL: glm-5
+          ZAI_SYSTEM_PROMPT: >
+            Sen deneyimli bir code reviewer'sin. Kod degisikliklerini review et
+            ve acik, uygulanabilir geri bildirim ver. Buglari, guvenlik
+            aciklarini, performans sorunlarini ve best practice ihlallerini
+            tespit et. Gereksiz stil yorumlari yapma, onemli konulara odaklan.
+            Turkce yanit ver.
+          ZAI_REVIEWER_NAME: "NixLab AI Review"

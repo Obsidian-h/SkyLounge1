@@ -1,30 +1,113 @@
-name: Deploy
+name: Build & Deploy
 
 on:
   push:
     branches: [main]
 
+env:
+  BACKUP_DIR: /root/backups/SkyLine
+  HEALTH_RETRIES: 5
+  HEALTH_DELAY: 3
+
 jobs:
   deploy:
     runs-on: [self-hosted, nixlab]
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
-      - name: Deploy
+      - name: Backup database
+        continue-on-error: true
+        working-directory: /opt/apps/SkyLine
         run: |
-          cd /opt/apps/SkyLine
+          mkdir -p ${{ env.BACKUP_DIR }}
+          TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+          BACKUP_FILE="${{ env.BACKUP_DIR }}/${TIMESTAMP}.sql"
 
-          # Sync files from runner workspace
+          DB_CONTAINER=$(docker compose ps --format '{{.Name}}' 2>/dev/null | grep -iE '(db|postgres)' | head -1)
+
+          if [ -n "$DB_CONTAINER" ]; then
+            DB_USER=$(docker exec "$DB_CONTAINER" printenv POSTGRES_USER 2>/dev/null || echo "postgres")
+            DB_NAME=$(docker exec "$DB_CONTAINER" printenv POSTGRES_DB 2>/dev/null || echo "$DB_USER")
+
+            echo "Backing up $DB_NAME from $DB_CONTAINER..."
+            docker exec "$DB_CONTAINER" pg_dump -U "$DB_USER" "$DB_NAME" > "$BACKUP_FILE"
+
+            FILESIZE=$(du -h "$BACKUP_FILE" | cut -f1)
+            echo "Backup: $BACKUP_FILE ($FILESIZE)"
+
+            ls -t ${{ env.BACKUP_DIR }}/*.sql 2>/dev/null | tail -n +11 | xargs rm -f 2>/dev/null
+          else
+            echo "DB container bulunamadi, backup atlaniyor"
+          fi
+
+      - name: Save current state
+        run: echo "PREVIOUS_COMMIT=$(git rev-parse HEAD~1)" >> $GITHUB_ENV
+
+      - name: Sync files
+        run: |
           rsync -a --delete \
             --exclude '.git' \
             --exclude 'node_modules' \
             --exclude '.next' \
+            --exclude '.env' \
             --exclude '.env.local' \
-            $GITHUB_WORKSPACE/ ./
+            --exclude '.env.production' \
+            $GITHUB_WORKSPACE/ /opt/apps/SkyLine/
 
-          # Build & restart
-          docker compose build app
+      - name: Build
+        working-directory: /opt/apps/SkyLine
+        run: docker compose build --no-cache app
+
+      - name: Deploy
+        working-directory: /opt/apps/SkyLine
+        run: docker compose up -d app
+
+      - name: Health check
+        id: healthcheck
+        working-directory: /opt/apps/SkyLine
+        run: |
+          echo "Waiting for service..."
+          for i in $(seq 1 ${{ env.HEALTH_RETRIES }}); do
+            sleep ${{ env.HEALTH_DELAY }}
+            echo "  Attempt $i/${{ env.HEALTH_RETRIES }}..."
+
+            if docker compose ps --format '{{.Status}}' | grep -q "Up"; then
+              HTTP_CODE=$(curl -sf -o /dev/null -w "%{http_code}" http://localhost:3000 2>/dev/null || echo "000")
+              if [ "$HTTP_CODE" = "200" ]; then
+                echo "  OK (HTTP 200)"
+                exit 0
+              fi
+              echo "  HTTP $HTTP_CODE"
+            else
+              echo "  Container not running"
+            fi
+          done
+
+          echo "Health check failed"
+          exit 1
+
+      - name: Rollback on failure
+        if: failure() && steps.healthcheck.outcome == 'failure'
+        working-directory: /opt/apps/SkyLine
+        run: |
+          echo "Rolling back to previous version..."
+          cd $GITHUB_WORKSPACE
+          git checkout ${{ env.PREVIOUS_COMMIT }} -- .
+          rsync -a --delete \
+            --exclude '.git' --exclude 'node_modules' --exclude '.next' \
+            --exclude '.env' --exclude '.env.local' --exclude '.env.production' \
+            ./ /opt/apps/SkyLine/
+          cd /opt/apps/SkyLine
+          docker compose build --no-cache app
           docker compose up -d app
+          sleep 5
+          docker compose ps --format '{{.Name}} {{.Status}}'
+          echo "Rollback tamamlandi. Hatayi duzeltin tekrar push edin."
 
-          echo "✅ Deployed to https://skylounge.nixlab.ai"
+      - name: Cleanup
+        if: always()
+        run: docker image prune -f
