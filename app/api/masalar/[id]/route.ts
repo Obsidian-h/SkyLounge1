@@ -22,7 +22,16 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     },
   });
   if (!masa) return NextResponse.json({ hata: "Masa bulunamadı" }, { status: 404 });
-  return NextResponse.json(masa);
+
+  // İptal siparişleri ayrı çek (bugünkü)
+  const bugun = new Date(); bugun.setHours(0, 0, 0, 0);
+  const iptalSiparislar = await prisma.siparis.findMany({
+    where: { masaId: id, durum: "IPTAL", createdAt: { gte: bugun } },
+    include: { kalemler: { include: { urun: true } }, kullanici: { select: { id: true, ad: true } } },
+    orderBy: { createdAt: "desc" },
+  });
+
+  return NextResponse.json({ ...masa, iptalSiparislar });
 }
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

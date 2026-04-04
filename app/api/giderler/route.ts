@@ -2,15 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { yetkiKontrol } from "@/lib/auth";
 import { parseBody } from "@/lib/utils";
+import { gunAraligi } from "@/lib/tarih";
 
 export async function GET(req: NextRequest) {
   const k = await yetkiKontrol(["KASA", "ADMIN"]);
   if (!k) return NextResponse.json({ hata: "Yetkisiz" }, { status: 401 });
 
-  const sp = req.nextUrl.searchParams;
-  const tarih = sp.get("tarih") || new Date().toISOString().split("T")[0];
-  const bas = new Date(tarih); bas.setHours(0, 0, 0, 0);
-  const bit = new Date(tarih); bit.setDate(bit.getDate() + 1); bit.setHours(0, 0, 0, 0);
+  const tarih = req.nextUrl.searchParams.get("tarih") || new Date().toISOString().split("T")[0];
+  const { bas, bit } = gunAraligi(tarih);
 
   const giderler = await prisma.gider.findMany({
     where: { createdAt: { gte: bas, lt: bit } },

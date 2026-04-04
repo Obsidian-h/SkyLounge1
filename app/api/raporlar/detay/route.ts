@@ -2,18 +2,19 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { yetkiKontrol } from "@/lib/auth";
 import { Decimal } from "@prisma/client/runtime/library";
+import { gunAraligi } from "@/lib/tarih";
 
 export async function GET(req: NextRequest) {
   const k = await yetkiKontrol(["ADMIN"]);
   if (!k) return NextResponse.json({ hata: "Yetkisiz" }, { status: 401 });
 
   const sp = req.nextUrl.searchParams;
-  const bas = sp.get("bas");
-  const bit = sp.get("bit");
-  if (!bas || !bit) return NextResponse.json({ hata: "bas ve bit gerekli" }, { status: 400 });
+  const basStr = sp.get("bas");
+  const bitStr = sp.get("bit");
+  if (!basStr || !bitStr) return NextResponse.json({ hata: "bas ve bit gerekli" }, { status: 400 });
 
-  const basTarih = new Date(bas); basTarih.setHours(0, 0, 0, 0);
-  const bitTarih = new Date(bit); bitTarih.setDate(bitTarih.getDate() + 1); bitTarih.setHours(0, 0, 0, 0);
+  const { bas: basTarih } = gunAraligi(basStr);
+  const { bit: bitTarih } = gunAraligi(bitStr);
 
   const tarihFiltre = { createdAt: { gte: basTarih, lt: bitTarih } };
 

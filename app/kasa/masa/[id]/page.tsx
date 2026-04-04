@@ -6,8 +6,8 @@ import Numpad from "../../components/numpad";
 
 interface Kalem { id: number; adet: number; birimFiyat: string; not: string | null; urunId: number; urun: { id: number; ad: string }; }
 interface Siparis { id: number; durum: string; kalemler: Kalem[]; kullanici: { ad: string }; }
-interface Odeme { id: number; tip: string; tutar: string; detay: string | null; }
-interface MasaDetay { id: number; no: number; durum: string; siparislar: Siparis[]; odemeler: Odeme[]; }
+interface Odeme { id: number; tip: string; tutar: string; detay: string | null; createdAt: string; }
+interface MasaDetay { id: number; no: number; durum: string; siparislar: Siparis[]; odemeler: Odeme[]; iptalSiparislar?: Siparis[]; }
 interface GrupluKalem { urunId: number; ad: string; toplamAdet: number; birim: number; toplam: number; key: string; notlar: string[]; }
 
 export default function KasaMasaPage() {
@@ -220,11 +220,21 @@ export default function KasaMasaPage() {
 
 
 
+  // Ödenmemiş adet hesapla (taşı/sil/ikram limiti)
+  const islemYapilabilirAdet = (key: string): number => {
+    const kalem = kalemler.find(k => k.key === key);
+    if (!kalem) return 0;
+    const odenmis = odenmisMap.get(kalem.urunId) || 0;
+    return Math.max(0, kalem.toplamAdet - odenmis);
+  };
+
   // Ürün sil
   const urunSil = async (key: string) => {
     const kalem = kalemler.find(k => k.key === key);
     if (!kalem) return;
-    const adet = seciliUrunler.get(key) || kalem.toplamAdet;
+    const maxAdet = islemYapilabilirAdet(key);
+    if (maxAdet <= 0) { setBildirim("Ödenen ürün silinemez"); return; }
+    const adet = Math.min(seciliUrunler.get(key) || maxAdet, maxAdet);
     setOdemeYukleniyor(true);
     try {
       const res = await fetch(`/api/masalar/${masaId}/kalem`, {
@@ -245,7 +255,9 @@ export default function KasaMasaPage() {
   const urunIkram = async (key: string) => {
     const kalem = kalemler.find(k => k.key === key);
     if (!kalem) return;
-    const adet = seciliUrunler.get(key) || kalem.toplamAdet;
+    const maxAdet = islemYapilabilirAdet(key);
+    if (maxAdet <= 0) { setBildirim("Ödenen ürün ikram edilemez"); return; }
+    const adet = Math.min(seciliUrunler.get(key) || maxAdet, maxAdet);
     setOdemeYukleniyor(true);
     try {
       const res = await fetch(`/api/masalar/${masaId}/kalem`, {
@@ -266,8 +278,10 @@ export default function KasaMasaPage() {
   const urunTasiBaslat = (key: string) => {
     const kalem = kalemler.find(k => k.key === key);
     if (!kalem) return;
+    const maxAdet = islemYapilabilirAdet(key);
+    if (maxAdet <= 0) { setBildirim("Ödenen ürün taşınamaz"); return; }
     setTasimaUrunId(kalem.urunId);
-    setTasimaAdet(seciliUrunler.get(key) || kalem.toplamAdet);
+    setTasimaAdet(Math.min(seciliUrunler.get(key) || maxAdet, maxAdet));
     setTopluTasima(false);
     setAksiyonUrunId(null);
     fetch("/api/masalar").then(r => r.json()).then(setMasalar);
@@ -563,26 +577,34 @@ export default function KasaMasaPage() {
               </div>
 
               {/* Aksiyon menüsü (sağ tık / uzun bas) — sadece ödenmemiş ürünler */}
-              {aksiyonAcik && !tamamenOdendi && (
-                <div className="grid grid-cols-4 gap-2 mt-1 px-2 pb-1 animate-in slide-in-from-top-2">
-                  <button onClick={() => urunIkram(k.key)}
-                    className="rounded-xl bg-amber-500/15 py-3 text-sm font-bold text-amber-400 hover:bg-amber-500/25 active:scale-95 transition-all">
-                    🎁 İkram
-                  </button>
-                  <button onClick={() => urunSil(k.key)}
-                    className="rounded-xl bg-red-500/15 py-3 text-sm font-bold text-red-400 hover:bg-red-500/25 active:scale-95 transition-all">
-                    🗑 Sil
-                  </button>
-                  <button onClick={() => urunTasiBaslat(k.key)}
-                    className="rounded-xl bg-blue-500/15 py-3 text-sm font-bold text-blue-400 hover:bg-blue-500/25 active:scale-95 transition-all">
-                    📦 Taşı
-                  </button>
-                  <button onClick={() => fiyatDegistirBaslat(k.key)}
-                    className="rounded-xl bg-purple-500/15 py-3 text-sm font-bold text-purple-400 hover:bg-purple-500/25 active:scale-95 transition-all">
-                    💰 Fiyat
-                  </button>
-                </div>
-              )}
+              {aksiyonAcik && !tamamenOdendi && (() => {
+                const islemMax = kalanAdet;
+                return (
+                  <div className="mt-1 px-2 pb-1 space-y-1 animate-in slide-in-from-top-2">
+                    {odenmisAdet > 0 && (
+                      <p className="text-xs text-center text-amber-400/70">{odenmisAdet} ödenmiş — {islemMax} adet işlem yapılabilir</p>
+                    )}
+                    <div className="grid grid-cols-4 gap-2">
+                      <button onClick={() => urunIkram(k.key)} disabled={islemMax <= 0}
+                        className="rounded-xl bg-amber-500/15 py-3 text-sm font-bold text-amber-400 hover:bg-amber-500/25 active:scale-95 transition-all disabled:opacity-30">
+                        🎁 İkram
+                      </button>
+                      <button onClick={() => urunSil(k.key)} disabled={islemMax <= 0}
+                        className="rounded-xl bg-red-500/15 py-3 text-sm font-bold text-red-400 hover:bg-red-500/25 active:scale-95 transition-all disabled:opacity-30">
+                        🗑 Sil
+                      </button>
+                      <button onClick={() => urunTasiBaslat(k.key)} disabled={islemMax <= 0}
+                        className="rounded-xl bg-blue-500/15 py-3 text-sm font-bold text-blue-400 hover:bg-blue-500/25 active:scale-95 transition-all disabled:opacity-30">
+                        📦 Taşı
+                      </button>
+                      <button onClick={() => fiyatDegistirBaslat(k.key)}
+                        className="rounded-xl bg-purple-500/15 py-3 text-sm font-bold text-purple-400 hover:bg-purple-500/25 active:scale-95 transition-all">
+                        💰 Fiyat
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           );
         })}
@@ -636,14 +658,45 @@ export default function KasaMasaPage() {
       {masa.odemeler.length > 0 && (
         <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-4">
           <h3 className="text-xs font-bold text-gray-500 uppercase mb-2">Ödemeler</h3>
-          {masa.odemeler.map((o) => (
-            <div key={o.id} className="flex justify-between text-sm py-1.5">
-              <span className={`font-medium ${
-                o.tip === "IKRAM" ? "text-amber-400" : o.tip === "DUZLEME" ? "text-purple-400" : "text-gray-400"
-              }`}>
-                {o.tip === "NAKIT" ? "💵 Nakit" : o.tip === "KART" ? "💳 Kart" : o.tip === "DUZLEME" ? "✂️ Düzle" : "🎁 İkram"}
-              </span>
-              <span className="text-emerald-400 font-bold">{Number(o.tutar).toFixed(0)}₺</span>
+          {masa.odemeler.map((o) => {
+            const tipRenk: Record<string, string> = { NAKIT: "text-emerald-400 bg-emerald-500/10", KART: "text-blue-400 bg-blue-500/10", IKRAM: "text-amber-400 bg-amber-500/10", DUZLEME: "text-purple-400 bg-purple-500/10" };
+            const tipLabel: Record<string, string> = { NAKIT: "💵 Nakit", KART: "💳 Kart", IKRAM: "🎁 İkram", DUZLEME: "✂️ Düzle" };
+            const saat = o.createdAt ? new Date(o.createdAt).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : "";
+            return (
+              <div key={o.id} className="py-2 border-b border-white/5 last:border-0">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className={`text-xs font-bold rounded-lg px-2 py-1 ${tipRenk[o.tip] || "text-gray-400"}`}>{tipLabel[o.tip] || o.tip}</span>
+                    {saat && <span className="text-[10px] text-gray-600">{saat}</span>}
+                  </div>
+                  <span className="text-emerald-400 font-bold">{Number(o.tutar).toFixed(0)}₺</span>
+                </div>
+                {o.detay && <p className="text-[10px] text-gray-500 mt-1 ml-1 truncate">{o.detay}</p>}
+              </div>
+            );
+          })}
+          {masa.odemeler.length > 1 && (
+            <div className="flex justify-between pt-2 border-t border-white/10">
+              <span className="text-xs font-bold text-gray-400">Toplam Ödenen</span>
+              <span className="text-emerald-400 font-black">{odenen.toFixed(0)}₺</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* İptal Siparişler */}
+      {masa.iptalSiparislar && masa.iptalSiparislar.length > 0 && (
+        <div className="rounded-2xl bg-red-500/5 border border-red-500/10 p-4">
+          <h3 className="text-xs font-bold text-red-400/70 uppercase mb-2">İptal Edilenler</h3>
+          {masa.iptalSiparislar.map((s) => (
+            <div key={s.id} className="py-1.5 border-b border-red-500/5 last:border-0">
+              <div className="flex items-center gap-2 mb-0.5">
+                <span className="text-[10px] bg-red-500/15 text-red-400 rounded px-1.5 py-0.5 font-bold">İPTAL</span>
+                <span className="text-[10px] text-gray-500">{s.kullanici.ad}</span>
+              </div>
+              {s.kalemler.map((k, i) => (
+                <p key={i} className="text-xs text-red-400/50 line-through ml-2">{k.adet}x {k.urun.ad}</p>
+              ))}
             </div>
           ))}
         </div>

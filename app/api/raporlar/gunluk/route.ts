@@ -2,14 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { yetkiKontrol } from "@/lib/auth";
 import { Decimal } from "@prisma/client/runtime/library";
+import { gunAraligi } from "@/lib/tarih";
 
 export async function GET(req: NextRequest) {
   const k = await yetkiKontrol(["KASA", "ADMIN"]);
   if (!k) return NextResponse.json({ hata: "Yetkisiz" }, { status: 401 });
 
   const tarih = req.nextUrl.searchParams.get("tarih") || new Date().toISOString().split("T")[0];
-  const bas = new Date(tarih); bas.setHours(0, 0, 0, 0);
-  const bit = new Date(tarih); bit.setDate(bit.getDate() + 1); bit.setHours(0, 0, 0, 0);
+  const { bas, bit } = gunAraligi(tarih);
   const filtre = { createdAt: { gte: bas, lt: bit } };
 
   // Kalıcı kayıtlar (kapanmış masalar)
