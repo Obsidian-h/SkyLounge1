@@ -75,7 +75,7 @@ export default function KasaGiderlerPage() {
 
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h2 className="text-xl font-black text-white">💸 Giderler</h2>
+        <h2 className="text-xl font-black text-white">Giderler</h2>
         <div className="flex items-center gap-2">
           <button onClick={() => { const d = new Date(tarih); d.setDate(d.getDate() - 1); setTarih(d.toISOString().split("T")[0]); }}
             className="rounded-xl bg-white/5 p-3 text-gray-400 hover:text-white active:scale-95 transition-all text-lg">◀</button>
@@ -89,7 +89,7 @@ export default function KasaGiderlerPage() {
       {/* Toplam */}
       <div className="rounded-2xl bg-red-500/10 border border-red-500/20 p-4 text-center">
         <p className="text-xs text-red-400">Toplam Gider</p>
-        <p className="text-3xl font-black text-red-400 mt-1">{toplam.toFixed(0)}₺</p>
+        <p className="text-3xl font-black text-red-400 mt-1">{toplam.toFixed(0)} TL</p>
         <p className="text-xs text-red-400/60">{giderler.length} kalem</p>
       </div>
 
@@ -107,7 +107,7 @@ export default function KasaGiderlerPage() {
                 <span className="text-xs text-gray-500 ml-2 bg-white/5 rounded-lg px-2 py-0.5">{g.kategori}</span>
               </div>
               <div className="flex items-center gap-3">
-                <span className="text-lg font-black text-red-400">{Number(g.tutar).toFixed(0)}₺</span>
+                <span className="text-lg font-black text-red-400">{Number(g.tutar).toFixed(0)} TL</span>
                 {silOnay === g.id ? (
                   <div className="flex gap-1">
                     <button onClick={() => giderSil(g.id)}
@@ -122,7 +122,7 @@ export default function KasaGiderlerPage() {
                 ) : (
                   <button onClick={() => setSilOnay(g.id)}
                     className="rounded-xl bg-red-500/10 p-2.5 text-red-400 hover:bg-red-500/20 active:scale-95 transition-all">
-                    🗑
+                    
                   </button>
                 )}
               </div>
@@ -135,14 +135,14 @@ export default function KasaGiderlerPage() {
       {!eklemeAcik && (
         <button onClick={() => setEklemeAcik(true)}
           className="w-full rounded-2xl border-2 border-dashed border-red-500/30 py-4 text-base font-bold text-red-400 hover:bg-red-500/10 active:scale-[0.98] transition-all">
-          ➕ Gider Ekle
+          Gider Ekle
         </button>
       )}
 
       {/* Gider ekleme formu — numpad'li */}
       {eklemeAcik && (
         <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-5 space-y-4">
-          <h3 className="text-base font-black text-white text-center">➕ Yeni Gider</h3>
+          <h3 className="text-base font-black text-white text-center">Yeni Gider</h3>
 
           {/* Kategori seçimi — büyük butonlar */}
           <div className="grid grid-cols-3 gap-2">
@@ -175,7 +175,7 @@ export default function KasaGiderlerPage() {
             </button>
             <button onClick={giderEkle} disabled={kaydediyor || !aciklama.trim() || !tutar}
               className="rounded-xl bg-red-500/20 py-4 text-base font-black text-red-400 hover:bg-red-500/30 active:scale-95 transition-all disabled:opacity-30">
-              💾 Kaydet
+              Kaydet
             </button>
           </div>
         </div>

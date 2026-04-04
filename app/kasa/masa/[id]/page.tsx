@@ -21,7 +21,6 @@ export default function KasaMasaPage() {
   const [numpadDeger, setNumpadDeger] = useState("");
 
   // Modal durumları
-  const [aksiyonKey, setAksiyonKey] = useState<string | null>(null);
   const [tasimaAcik, setTasimaAcik] = useState(false);
   const [tasimaUrunId, setTasimaUrunId] = useState<number | null>(null);
   const [tasimaAdet, setTasimaAdet] = useState(0);
@@ -33,12 +32,9 @@ export default function KasaMasaPage() {
   const [siparisAcik, setSiparisAcik] = useState(false);
   const [transferAcik, setTransferAcik] = useState(false);
 
-  // Seçili ürünler: key (urunId:fiyat) → seçili adet
+  // Seçili ürünler
   const [seciliUrunler, setSeciliUrunler] = useState<Map<string, number>>(new Map());
-
   const ilkYukleme = useRef(true);
-  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const longPressTriggered = useRef(false);
 
   // --- Veri yükleme ---
   const yukle = useCallback(async () => {
@@ -48,7 +44,6 @@ export default function KasaMasaPage() {
         const data = await res.json();
         setMasa(data);
         setSeciliUrunler(new Map());
-        setAksiyonKey(null);
         if (data.durum === "BOS" && ilkYukleme.current) {
           ilkYukleme.current = false;
           setSiparisAcik(true);
@@ -111,14 +106,13 @@ export default function KasaMasaPage() {
   const seciliAdet = Array.from(seciliUrunler.values()).reduce((a, b) => a + b, 0);
 
   // --- Ürün etkileşimleri ---
-  const islemYapilabilirAdet = (key: string): number => {
+  const islemMax = (key: string): number => {
     const kalem = kalemler.find(k => k.key === key);
     if (!kalem) return 0;
     return Math.max(0, kalem.toplamAdet - (odenmisMap.get(kalem.urunId) || 0));
   };
 
   const urunTikla = (key: string, urunId: number) => {
-    if (aksiyonKey !== null) { setAksiyonKey(null); return; }
     const kalem = kalemler.find(k => k.key === key);
     if (!kalem) return;
     const max = kalem.toplamAdet - (odenmisMap.get(urunId) || 0);
@@ -131,15 +125,6 @@ export default function KasaMasaPage() {
     });
   };
 
-  const startLongPress = (key: string) => {
-    longPressTriggered.current = false;
-    longPressTimer.current = setTimeout(() => {
-      longPressTriggered.current = true;
-      setAksiyonKey(aksiyonKey === key ? null : key);
-    }, 500);
-  };
-  const endLongPress = () => { if (longPressTimer.current) { clearTimeout(longPressTimer.current); longPressTimer.current = null; } };
-
   // --- API işlemleri ---
   const apiIslem = async (url: string, body: Record<string, unknown>, basariBildirim?: string) => {
     setIslemYukleniyor(true);
@@ -147,53 +132,51 @@ export default function KasaMasaPage() {
       const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const data = await res.json();
       if (res.ok) {
-        setBildirim(basariBildirim || data.mesaj || "İşlem başarılı ✓");
-        if (data.masaDurum === "BOS" || data.tamamen) { setTimeout(() => router.push("/kasa"), 800); }
+        setBildirim(basariBildirim || data.mesaj || "Tamam");
+        if (data.masaDurum === "BOS" || data.tamamen) setTimeout(() => router.push("/kasa"), 800);
         else { setNumpadDeger(""); await yukle(); }
         return data;
-      } else { setBildirim(data.hata || "İşlem yapılamadı"); return null; }
-    } catch { setBildirim("Bağlantı hatası"); return null; }
-    finally { setIslemYukleniyor(false); setAksiyonKey(null); }
+      } else { setBildirim(data.hata || "Hata"); return null; }
+    } catch { setBildirim("Baglanti hatasi"); return null; }
+    finally { setIslemYukleniyor(false); }
   };
 
   const odemeGonder = async (tip: "NAKIT" | "KART") => {
     if (islemYukleniyor) return;
     const tutar = odenecekTutar;
-    if (isNaN(tutar) || tutar <= 0) { setBildirim("Geçerli tutar girin"); return; }
-    const kalemlerPayload = secimAktif ? Array.from(seciliUrunler.entries()).map(([key, adet]) => ({ urunId: parseInt(key.split(":")[0]), adet })) : undefined;
-    const data = await apiIslem("/api/odeme", { masaId, tip, tutar, kalemler: kalemlerPayload });
+    if (isNaN(tutar) || tutar <= 0) { setBildirim("Tutar girin"); return; }
+    const kalemlerP = secimAktif ? Array.from(seciliUrunler.entries()).map(([key, adet]) => ({ urunId: parseInt(key.split(":")[0]), adet })) : undefined;
+    const data = await apiIslem("/api/odeme", { masaId, tip, tutar, kalemler: kalemlerP });
     if (data && !data.tamamen) {
-      const tipAd = tip === "NAKIT" ? "nakit" : "kart";
-      const duzleme = data.duzlemeTutar || 0;
-      setBildirim(duzleme > 0 ? `${tutar}₺ ${tipAd} + ${duzleme.toFixed(0)}₺ düzleme ✓` : `${tutar}₺ ${tipAd} alındı ✓`);
+      const d = data.duzlemeTutar || 0;
+      setBildirim(d > 0 ? `${tutar} ${tip.toLowerCase()} + ${d.toFixed(0)} duzleme` : `${tutar} ${tip.toLowerCase()} alindi`);
     }
   };
 
   const urunSil = (key: string) => {
     const kalem = kalemler.find(k => k.key === key);
     if (!kalem) return;
-    const max = islemYapilabilirAdet(key);
-    if (max <= 0) { setBildirim("Ödenen ürün silinemez"); return; }
+    const max = islemMax(key);
+    if (max <= 0) { setBildirim("Odenen urun silinemez"); return; }
     apiIslem(`/api/masalar/${masaId}/kalem`, { islem: "sil", urunId: kalem.urunId, adet: Math.min(seciliUrunler.get(key) || max, max) });
   };
 
   const urunIkram = (key: string) => {
     const kalem = kalemler.find(k => k.key === key);
     if (!kalem) return;
-    const max = islemYapilabilirAdet(key);
-    if (max <= 0) { setBildirim("Ödenen ürün ikram edilemez"); return; }
+    const max = islemMax(key);
+    if (max <= 0) { setBildirim("Odenen urun ikram edilemez"); return; }
     apiIslem(`/api/masalar/${masaId}/kalem`, { islem: "ikram", urunId: kalem.urunId, adet: Math.min(seciliUrunler.get(key) || max, max) });
   };
 
   const urunTasiBaslat = (key: string) => {
     const kalem = kalemler.find(k => k.key === key);
     if (!kalem) return;
-    const max = islemYapilabilirAdet(key);
-    if (max <= 0) { setBildirim("Ödenen ürün taşınamaz"); return; }
+    const max = islemMax(key);
+    if (max <= 0) { setBildirim("Odenen urun tasinamaz"); return; }
     setTasimaUrunId(kalem.urunId);
     setTasimaAdet(Math.min(seciliUrunler.get(key) || max, max));
     setTopluTasima(false);
-    setAksiyonKey(null);
     fetch("/api/masalar").then(r => r.json()).then(setMasalar);
     setTasimaAcik(true);
   };
@@ -206,8 +189,7 @@ export default function KasaMasaPage() {
 
   const tasimaYap = async (hedefMasaId: number) => {
     if (topluTasima) {
-      const kalemlerPayload = Array.from(seciliUrunler.entries()).map(([key, adet]) => ({ urunId: parseInt(key.split(":")[0]), adet }));
-      await apiIslem(`/api/masalar/${masaId}/kalem`, { islem: "toplu_tasi", kalemler: kalemlerPayload, hedefMasaId });
+      await apiIslem(`/api/masalar/${masaId}/kalem`, { islem: "toplu_tasi", kalemler: Array.from(seciliUrunler.entries()).map(([key, adet]) => ({ urunId: parseInt(key.split(":")[0]), adet })), hedefMasaId });
     } else {
       await apiIslem(`/api/masalar/${masaId}/kalem`, { islem: "tasi", urunId: tasimaUrunId, adet: tasimaAdet, hedefMasaId });
     }
@@ -219,16 +201,12 @@ export default function KasaMasaPage() {
     const kalem = kalemler.find(k => k.key === fiyatKey);
     if (!kalem) return;
     await apiIslem(`/api/masalar/${masaId}/kalem`, { islem: "fiyat", urunId: kalem.urunId, adet: kalem.toplamAdet, yeniFiyat });
-    setFiyatAcik(false);
-    setFiyatKey(null);
+    setFiyatAcik(false); setFiyatKey(null);
   };
 
   const duzleUygula = async (fark: number) => {
     const data = await apiIslem("/api/odeme", { masaId, tip: "DUZLEME", tutar: fark });
-    if (data) {
-      setDuzleAcik(false);
-      if (!data.tamamen) setBildirim(`${kalan.toFixed(0)}₺ → ${(kalan - fark).toFixed(0)}₺ düzlendi ✓`);
-    }
+    if (data) { setDuzleAcik(false); if (!data.tamamen) setBildirim(`${kalan.toFixed(0)} → ${(kalan - fark).toFixed(0)} duzlendi`); }
   };
 
   const fisCikart = useCallback(() => {
@@ -238,11 +216,11 @@ export default function KasaMasaPage() {
       socket.emit("fis:yazdir", { masaNo: masa.no, kalemler: kalemler.map(k => ({ ad: k.ad, adet: k.toplamAdet, birimFiyat: k.birim, toplam: k.toplam })), araToplam: toplam, odemeTip: "HESAP", tarih: new Date().toISOString() });
       setTimeout(() => socket.disconnect(), 2000);
     });
-    setBildirim("Fiş yazıcıya gönderildi 🖨️");
+    setBildirim("Fis gonderildi");
   }, [masa, kalemler, toplam]);
 
   const transferYap = async (hedefId: number) => {
-    await apiIslem(`/api/masalar/${masaId}/transfer`, { hedefMasaId: hedefId }, "Masa taşındı ✓");
+    await apiIslem(`/api/masalar/${masaId}/transfer`, { hedefMasaId: hedefId }, "Masa tasindi");
     setTransferAcik(false);
   };
 
@@ -267,23 +245,21 @@ export default function KasaMasaPage() {
           <h2 className="text-2xl font-black text-white">Masa {masa.no}</h2>
         </div>
         <div className="flex gap-2">
-          <button onClick={() => setSiparisAcik(true)} className="rounded-xl bg-emerald-500/20 px-4 py-2.5 text-sm font-bold text-emerald-400 hover:bg-emerald-500/30 active:scale-95 transition-all">➕ Sipariş</button>
+          <button onClick={() => setSiparisAcik(true)} className="rounded-xl bg-emerald-500/20 px-4 py-2.5 text-sm font-bold text-emerald-400 active:scale-95 transition-all">Siparis Ekle</button>
           {secimAktif ? (
-            <button onClick={topluTasiBaslat} className="rounded-xl bg-blue-500/20 px-4 py-2.5 text-sm font-bold text-blue-400 hover:bg-blue-500/30 active:scale-95 transition-all">📦 Taşı ({seciliAdet})</button>
+            <button onClick={topluTasiBaslat} className="rounded-xl bg-blue-500/20 px-4 py-2.5 text-sm font-bold text-blue-400 active:scale-95 transition-all">Tasi ({seciliAdet})</button>
           ) : (
-            <button onClick={() => { fetch("/api/masalar").then(r => r.json()).then(setMasalar); setTransferAcik(true); }} className="rounded-xl bg-white/5 px-4 py-2.5 text-sm font-medium text-gray-400 hover:text-white active:scale-95 transition-all">🔄 Taşı</button>
+            <button onClick={() => { fetch("/api/masalar").then(r => r.json()).then(setMasalar); setTransferAcik(true); }} className="rounded-xl bg-white/5 px-4 py-2.5 text-sm font-medium text-gray-400 active:scale-95 transition-all">Tasi</button>
           )}
-          <button onClick={fisCikart} className="rounded-xl bg-white/5 px-4 py-2.5 text-sm font-medium text-gray-400 hover:text-white active:scale-95 transition-all">🖨️</button>
+          <button onClick={fisCikart} className="rounded-xl bg-white/5 px-4 py-2.5 text-sm font-medium text-gray-400 active:scale-95 transition-all">Fis</button>
         </div>
       </div>
 
-      {/* Ürün Listesi */}
-      <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-3 space-y-1">
-        <div className="flex items-center justify-between mb-2 px-1">
-          <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">
-            Sipariş Detayı {secimAktif && `· ${seciliAdet} ürün seçili`}
-          </h3>
-          {secimAktif && <button onClick={() => setSeciliUrunler(new Map())} className="text-xs text-gray-500 hover:text-white transition-colors">Temizle</button>}
+      {/* Urun Listesi */}
+      <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-3 space-y-2">
+        <div className="flex items-center justify-between mb-1 px-1">
+          <h3 className="text-xs font-bold text-gray-500 uppercase">Siparis Detayi</h3>
+          {secimAktif && <button onClick={() => setSeciliUrunler(new Map())} className="text-xs text-gray-500 hover:text-white">Temizle</button>}
         </div>
 
         {kalemler.map((k) => {
@@ -291,60 +267,71 @@ export default function KasaMasaPage() {
           const odenmisAdet = odenmisMap.get(k.urunId) || 0;
           const tamamenOdendi = odenmisAdet >= k.toplamAdet;
           const kalanAdet = k.toplamAdet - odenmisAdet;
-          const aksiyonAcik = aksiyonKey === k.key;
+          const aksiyonYapilabilir = kalanAdet > 0;
 
           return (
-            <div key={k.key}>
+            <div key={k.key} className={`rounded-xl border-2 p-3 transition-all ${
+              tamamenOdendi ? "bg-emerald-500/10 border-emerald-500/20 opacity-60"
+                : secili > 0 ? "bg-amber-500/10 border-amber-500/30"
+                : "bg-white/[0.02] border-transparent"
+            }`}>
+              {/* Urun bilgi + secim */}
               <div
-                onClick={() => { if (longPressTriggered.current) return; if (!tamamenOdendi) urunTikla(k.key, k.urunId); }}
-                onContextMenu={(e) => { e.preventDefault(); if (!tamamenOdendi) setAksiyonKey(aksiyonKey === k.key ? null : k.key); }}
-                onTouchStart={() => { if (!tamamenOdendi) startLongPress(k.key); }}
-                onTouchEnd={endLongPress} onTouchCancel={endLongPress}
-                onMouseDown={() => { if (!tamamenOdendi) startLongPress(k.key); }}
-                onMouseUp={endLongPress} onMouseLeave={endLongPress}
-                className={`flex items-center justify-between py-3 px-4 rounded-xl transition-all select-none ${
-                  tamamenOdendi ? "bg-emerald-500/10 border-2 border-emerald-500/20 opacity-60 cursor-default"
-                    : secili > 0 ? "bg-amber-500/15 border-2 border-amber-500/40 cursor-pointer"
-                    : "hover:bg-white/[0.04] border-2 border-transparent cursor-pointer"
-                }`}
+                onClick={() => !tamamenOdendi && urunTikla(k.key, k.urunId)}
+                className={`flex items-center justify-between ${tamamenOdendi ? "cursor-default" : "cursor-pointer"}`}
               >
                 <div className="flex items-center gap-3">
-                  <div className={`flex items-center justify-center min-w-[2.5rem] h-10 rounded-xl text-lg font-black transition-all ${
-                    tamamenOdendi ? "bg-emerald-500/30 text-emerald-400" : secili > 0 ? "bg-amber-500 text-black" : "bg-white/5 text-gray-400"
+                  <div className={`flex items-center justify-center w-10 h-10 rounded-xl text-lg font-black ${
+                    tamamenOdendi ? "bg-emerald-500/30 text-emerald-400"
+                      : secili > 0 ? "bg-amber-500 text-black"
+                      : "bg-white/5 text-gray-400"
                   }`}>
-                    {tamamenOdendi ? "✓" : secili > 0 ? secili : k.toplamAdet}
+                    {tamamenOdendi ? "OK" : secili > 0 ? secili : k.toplamAdet}
                   </div>
                   <div>
-                    <span className={`text-base font-medium ${tamamenOdendi ? "text-emerald-400/70 line-through" : secili > 0 ? "text-amber-400" : "text-gray-200"}`}>{k.ad}</span>
+                    <span className={`text-base font-medium ${
+                      tamamenOdendi ? "text-emerald-400/70 line-through" : secili > 0 ? "text-amber-400" : "text-gray-200"
+                    }`}>{k.ad}</span>
                     <div className="text-xs text-gray-500">
                       {tamamenOdendi ? (
-                        <span className="text-emerald-500/70">{k.toplamAdet} adet · Ödendi ✓</span>
+                        <span className="text-emerald-500/70">{k.toplamAdet} adet - Odendi</span>
                       ) : (
                         <>
-                          {k.toplamAdet} adet · {k.birim.toFixed(0)}₺/adet
-                          {odenmisAdet > 0 && <span className="text-emerald-400/70"> · {odenmisAdet} ödendi</span>}
-                          {secili > 0 && <span className="text-amber-400/70"> · {secili} seçili</span>}
+                          {k.toplamAdet} adet - {k.birim.toFixed(0)} TL
+                          {odenmisAdet > 0 && <span className="text-emerald-400/70"> - {odenmisAdet} odendi</span>}
+                          {secili > 0 && <span className="text-amber-400/70"> - {secili} secili</span>}
                         </>
                       )}
-                      {k.notlar.length > 0 && <p className="text-xs text-amber-400/80 mt-0.5">📝 {k.notlar.join(", ")}</p>}
                     </div>
+                    {k.notlar.length > 0 && <p className="text-xs text-amber-400/80 mt-0.5">Not: {k.notlar.join(", ")}</p>}
                   </div>
                 </div>
-                <span className={`text-lg font-black ${tamamenOdendi ? "text-emerald-400/50" : secili > 0 ? "text-amber-400" : "text-white"}`}>
-                  {tamamenOdendi ? k.toplam.toFixed(0) : secili > 0 ? (k.birim * secili).toFixed(0) : (k.birim * kalanAdet).toFixed(0)}₺
+                <span className={`text-lg font-black ${
+                  tamamenOdendi ? "text-emerald-400/50" : secili > 0 ? "text-amber-400" : "text-white"
+                }`}>
+                  {tamamenOdendi ? k.toplam.toFixed(0) : secili > 0 ? (k.birim * secili).toFixed(0) : (k.birim * kalanAdet).toFixed(0)} TL
                 </span>
               </div>
 
-              {/* Aksiyon menüsü */}
-              {aksiyonAcik && !tamamenOdendi && (
-                <div className="mt-1 px-2 pb-1 space-y-1">
-                  {odenmisAdet > 0 && <p className="text-xs text-center text-amber-400/70">{odenmisAdet} ödenmiş — {kalanAdet} adet işlem yapılabilir</p>}
-                  <div className="grid grid-cols-4 gap-2">
-                    <button onClick={() => urunIkram(k.key)} disabled={kalanAdet <= 0} className="rounded-xl bg-amber-500/15 py-3 text-sm font-bold text-amber-400 hover:bg-amber-500/25 active:scale-95 transition-all disabled:opacity-30">🎁 İkram</button>
-                    <button onClick={() => urunSil(k.key)} disabled={kalanAdet <= 0} className="rounded-xl bg-red-500/15 py-3 text-sm font-bold text-red-400 hover:bg-red-500/25 active:scale-95 transition-all disabled:opacity-30">🗑 Sil</button>
-                    <button onClick={() => urunTasiBaslat(k.key)} disabled={kalanAdet <= 0} className="rounded-xl bg-blue-500/15 py-3 text-sm font-bold text-blue-400 hover:bg-blue-500/25 active:scale-95 transition-all disabled:opacity-30">📦 Taşı</button>
-                    <button onClick={() => { setFiyatKey(k.key); setFiyatAcik(true); setAksiyonKey(null); }} className="rounded-xl bg-purple-500/15 py-3 text-sm font-bold text-purple-400 hover:bg-purple-500/25 active:scale-95 transition-all">💰 Fiyat</button>
-                  </div>
+              {/* Aksiyon butonlari — her zaman gorunur */}
+              {!tamamenOdendi && (
+                <div className="flex gap-2 mt-2 pt-2 border-t border-white/5">
+                  <button onClick={() => urunIkram(k.key)} disabled={!aksiyonYapilabilir}
+                    className="flex-1 rounded-lg bg-amber-500/10 py-2 text-xs font-bold text-amber-400 active:scale-95 transition-all disabled:opacity-20">
+                    Ikram
+                  </button>
+                  <button onClick={() => urunSil(k.key)} disabled={!aksiyonYapilabilir}
+                    className="flex-1 rounded-lg bg-red-500/10 py-2 text-xs font-bold text-red-400 active:scale-95 transition-all disabled:opacity-20">
+                    Sil
+                  </button>
+                  <button onClick={() => urunTasiBaslat(k.key)} disabled={!aksiyonYapilabilir}
+                    className="flex-1 rounded-lg bg-blue-500/10 py-2 text-xs font-bold text-blue-400 active:scale-95 transition-all disabled:opacity-20">
+                    Tasi
+                  </button>
+                  <button onClick={() => { setFiyatKey(k.key); setFiyatAcik(true); }}
+                    className="flex-1 rounded-lg bg-purple-500/10 py-2 text-xs font-bold text-purple-400 active:scale-95 transition-all">
+                    Fiyat
+                  </button>
                 </div>
               )}
             </div>
@@ -352,46 +339,45 @@ export default function KasaMasaPage() {
         })}
       </div>
 
-      {/* Hesap özeti */}
+      {/* Hesap ozeti */}
       <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-4 space-y-2">
-        <div className="flex justify-between text-sm"><span className="text-gray-500">Toplam</span><span className="text-white font-bold text-lg">{toplam.toFixed(0)}₺</span></div>
-        {odenen > 0 && <div className="flex justify-between text-sm"><span className="text-gray-500">Ödenen</span><span className="text-emerald-400 font-medium">-{odenen.toFixed(0)}₺</span></div>}
-        {secimAktif && <div className="flex justify-between text-sm"><span className="text-amber-400/70">Seçili ({seciliAdet} ürün)</span><span className="text-amber-400 font-bold text-lg">{seciliToplam.toFixed(0)}₺</span></div>}
+        <div className="flex justify-between text-sm"><span className="text-gray-500">Toplam</span><span className="text-white font-bold text-lg">{toplam.toFixed(0)} TL</span></div>
+        {odenen > 0 && <div className="flex justify-between text-sm"><span className="text-gray-500">Odenen</span><span className="text-emerald-400 font-medium">-{odenen.toFixed(0)} TL</span></div>}
+        {secimAktif && <div className="flex justify-between text-sm"><span className="text-amber-400/70">Secili ({seciliAdet} urun)</span><span className="text-amber-400 font-bold text-lg">{seciliToplam.toFixed(0)} TL</span></div>}
         <div className="flex justify-between items-center pt-1 border-t border-white/5">
           <span className="text-white font-black text-xl">KALAN</span>
-          <span className="text-amber-400 font-black text-2xl">{kalan.toFixed(0)}₺</span>
+          <span className="text-amber-400 font-black text-2xl">{kalan.toFixed(0)} TL</span>
         </div>
       </div>
 
-      {/* Numpad + Ödeme */}
+      {/* Numpad + Odeme */}
       {kalan > 0 && (
         <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-4 space-y-3">
-          <Numpad deger={numpadDeger} onChange={setNumpadDeger} placeholder={odenecekTutar.toFixed(0)} altBilgi={numpadDeger ? "Manuel tutar" : secimAktif ? "Seçili ürünler toplamı" : "Kalan hesap"} />
-          <button onClick={() => setNumpadDeger(kalan.toFixed(0))} className="w-full h-12 rounded-xl text-sm font-bold bg-amber-500/15 text-amber-400 hover:bg-amber-500/25 active:scale-90 transition-all">TAM ({kalan.toFixed(0)}₺)</button>
+          <Numpad deger={numpadDeger} onChange={setNumpadDeger} placeholder={odenecekTutar.toFixed(0)} suffix="TL" altBilgi={numpadDeger ? "Manuel tutar" : secimAktif ? "Secili urunler toplami" : "Kalan hesap"} />
+          <button onClick={() => setNumpadDeger(kalan.toFixed(0))} className="w-full h-12 rounded-xl text-sm font-bold bg-amber-500/15 text-amber-400 active:scale-95 transition-all">TAM ({kalan.toFixed(0)} TL)</button>
           <div className="grid grid-cols-3 gap-2">
-            <button onClick={() => odemeGonder("NAKIT")} disabled={islemYukleniyor} className="rounded-xl bg-emerald-500/20 py-4 text-base font-black text-emerald-400 hover:bg-emerald-500/30 active:scale-95 transition-all disabled:opacity-50">💵 NAKİT</button>
-            <button onClick={() => odemeGonder("KART")} disabled={islemYukleniyor} className="rounded-xl bg-blue-500/20 py-4 text-base font-black text-blue-400 hover:bg-blue-500/30 active:scale-95 transition-all disabled:opacity-50">💳 KART</button>
-            <button onClick={() => setDuzleAcik(true)} disabled={islemYukleniyor} className="rounded-xl bg-purple-500/20 py-4 text-base font-black text-purple-400 hover:bg-purple-500/30 active:scale-95 transition-all disabled:opacity-50">✂️ DÜZLE</button>
+            <button onClick={() => odemeGonder("NAKIT")} disabled={islemYukleniyor} className="rounded-xl bg-emerald-500/20 py-4 text-base font-black text-emerald-400 active:scale-95 transition-all disabled:opacity-50">NAKIT</button>
+            <button onClick={() => odemeGonder("KART")} disabled={islemYukleniyor} className="rounded-xl bg-blue-500/20 py-4 text-base font-black text-blue-400 active:scale-95 transition-all disabled:opacity-50">KART</button>
+            <button onClick={() => setDuzleAcik(true)} disabled={islemYukleniyor} className="rounded-xl bg-purple-500/20 py-4 text-base font-black text-purple-400 active:scale-95 transition-all disabled:opacity-50">DUZLE</button>
           </div>
         </div>
       )}
 
-      {/* Ödeme geçmişi */}
+      {/* Odeme gecmisi */}
       {masa.odemeler.length > 0 && (
         <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-4">
-          <h3 className="text-xs font-bold text-gray-500 uppercase mb-2">Ödemeler</h3>
+          <h3 className="text-xs font-bold text-gray-500 uppercase mb-2">Odemeler</h3>
           {masa.odemeler.map((o) => {
             const renk: Record<string, string> = { NAKIT: "text-emerald-400 bg-emerald-500/10", KART: "text-blue-400 bg-blue-500/10", IKRAM: "text-amber-400 bg-amber-500/10", DUZLEME: "text-purple-400 bg-purple-500/10" };
-            const label: Record<string, string> = { NAKIT: "💵 Nakit", KART: "💳 Kart", IKRAM: "🎁 İkram", DUZLEME: "✂️ Düzle" };
             const saat = o.createdAt ? new Date(o.createdAt).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : "";
             return (
               <div key={o.id} className="py-2 border-b border-white/5 last:border-0">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className={`text-xs font-bold rounded-lg px-2 py-1 ${renk[o.tip] || "text-gray-400"}`}>{label[o.tip] || o.tip}</span>
+                    <span className={`text-xs font-bold rounded-lg px-2 py-1 ${renk[o.tip] || "text-gray-400"}`}>{o.tip}</span>
                     {saat && <span className="text-[10px] text-gray-600">{saat}</span>}
                   </div>
-                  <span className="text-emerald-400 font-bold">{Number(o.tutar).toFixed(0)}₺</span>
+                  <span className="text-emerald-400 font-bold">{Number(o.tutar).toFixed(0)} TL</span>
                 </div>
                 {o.detay && <p className="text-[10px] text-gray-500 mt-1 ml-1 truncate">{o.detay}</p>}
               </div>
@@ -399,21 +385,21 @@ export default function KasaMasaPage() {
           })}
           {masa.odemeler.length > 1 && (
             <div className="flex justify-between pt-2 border-t border-white/10">
-              <span className="text-xs font-bold text-gray-400">Toplam Ödenen</span>
-              <span className="text-emerald-400 font-black">{odenen.toFixed(0)}₺</span>
+              <span className="text-xs font-bold text-gray-400">Toplam Odenen</span>
+              <span className="text-emerald-400 font-black">{odenen.toFixed(0)} TL</span>
             </div>
           )}
         </div>
       )}
 
-      {/* İptal Siparişler */}
+      {/* Iptal Siparisler */}
       {masa.iptalSiparislar && masa.iptalSiparislar.length > 0 && (
         <div className="rounded-2xl bg-red-500/5 border border-red-500/10 p-4">
-          <h3 className="text-xs font-bold text-red-400/70 uppercase mb-2">İptal Edilenler</h3>
+          <h3 className="text-xs font-bold text-red-400/70 uppercase mb-2">Iptal Edilenler</h3>
           {masa.iptalSiparislar.map((s) => (
             <div key={s.id} className="py-1.5 border-b border-red-500/5 last:border-0">
               <div className="flex items-center gap-2 mb-0.5">
-                <span className="text-[10px] bg-red-500/15 text-red-400 rounded px-1.5 py-0.5 font-bold">İPTAL</span>
+                <span className="text-[10px] bg-red-500/15 text-red-400 rounded px-1.5 py-0.5 font-bold">IPTAL</span>
                 <span className="text-[10px] text-gray-500">{s.kullanici.ad}</span>
               </div>
               {s.kalemler.map((k, i) => <p key={i} className="text-xs text-red-400/50 line-through ml-2">{k.adet}x {k.urun.ad}</p>)}
@@ -432,19 +418,19 @@ export default function KasaMasaPage() {
 
       {tasimaAcik && (
         <MasaSecimModal
-          baslik={topluTasima ? "📦 Seçili Ürünleri Taşı" : "📦 Ürün Taşı"}
+          baslik={topluTasima ? "Secili Urunleri Tasi" : "Urun Tasi"}
           aciklama={topluTasima ? (
             <div className="space-y-1">
               {Array.from(seciliUrunler.entries()).map(([key, adet]) => { const k = kalemler.find(k => k.key === key); return k ? <p key={key}>{adet}x {k.ad}</p> : null; })}
-              <p className="mt-2 text-gray-500">→ Hangi masaya?</p>
+              <p className="mt-2 text-gray-500">Hangi masaya?</p>
             </div>
-          ) : <p>{tasimaAdet}x {kalemler.find(k => k.urunId === tasimaUrunId)?.ad} → Hangi masaya?</p>}
+          ) : <p>{tasimaAdet}x {kalemler.find(k => k.urunId === tasimaUrunId)?.ad} - Hangi masaya?</p>}
           masalar={masalar} haricMasaId={masaId} onSecim={tasimaYap} onKapat={() => setTasimaAcik(false)}
         />
       )}
 
       {transferAcik && (
-        <MasaSecimModal baslik="🔄 Tüm Masayı Taşı" masalar={masalar} haricMasaId={masaId} onSecim={transferYap} onKapat={() => setTransferAcik(false)} />
+        <MasaSecimModal baslik="Tum Masayi Tasi" masalar={masalar} haricMasaId={masaId} onSecim={transferYap} onKapat={() => setTransferAcik(false)} />
       )}
 
       {siparisAcik && (

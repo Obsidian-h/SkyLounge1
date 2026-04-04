@@ -5,9 +5,9 @@ import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 
 const menuItems = [
-  { href: "/kasa", label: "Masalar", emoji: "🪑" },
-  { href: "/kasa/raporlar", label: "Raporlar", emoji: "📊" },
-  { href: "/kasa/giderler", label: "Giderler", emoji: "💸" },
+  { href: "/kasa", label: "Masalar" },
+  { href: "/kasa/raporlar", label: "Raporlar" },
+  { href: "/kasa/giderler", label: "Giderler" },
 ];
 
 export default function KasaLayout({ children }: { children: React.ReactNode }) {
@@ -73,7 +73,6 @@ export default function KasaLayout({ children }: { children: React.ReactNode }) 
               className={`flex flex-1 flex-col items-center gap-1 py-3 text-xs font-medium transition-colors ${
                 isActive(item.href) ? "text-amber-400" : "text-gray-500"
               }`}>
-              <span className="text-lg">{item.emoji}</span>
               {item.label}
             </Link>
           ))}
@@ -92,7 +91,6 @@ export default function KasaLayout({ children }: { children: React.ReactNode }) 
                       ? "bg-amber-500/15 text-amber-400"
                       : "text-gray-400 hover:bg-white/5 hover:text-white"
                   }`}>
-                  <span className="text-lg">{item.emoji}</span>
                   {item.label}
                 </Link>
               ))}
