@@ -200,7 +200,8 @@ export default function KasaMasaPage() {
   const fiyatUygula = async (yeniFiyat: number) => {
     const kalem = kalemler.find(k => k.key === fiyatKey);
     if (!kalem) return;
-    await apiIslem(`/api/masalar/${masaId}/kalem`, { islem: "fiyat", urunId: kalem.urunId, adet: kalem.toplamAdet, yeniFiyat });
+    const secili = seciliUrunler.get(kalem.key) || kalem.toplamAdet;
+    await apiIslem(`/api/masalar/${masaId}/kalem`, { islem: "fiyat", urunId: kalem.urunId, adet: secili, yeniFiyat });
     setFiyatAcik(false); setFiyatKey(null);
   };
 
@@ -419,7 +420,8 @@ export default function KasaMasaPage() {
 
       {fiyatAcik && fiyatKey && (() => {
         const kalem = kalemler.find(k => k.key === fiyatKey);
-        return kalem ? <FiyatModal kalem={kalem} yukleniyor={islemYukleniyor} onUygula={fiyatUygula} onKapat={() => { setFiyatAcik(false); setFiyatKey(null); }} /> : null;
+        const seciliAdetFiyat = seciliUrunler.get(kalem?.key || "") || kalem?.toplamAdet || 0;
+        return kalem ? <FiyatModal kalem={kalem} seciliAdet={seciliAdetFiyat} yukleniyor={islemYukleniyor} onUygula={fiyatUygula} onKapat={() => { setFiyatAcik(false); setFiyatKey(null); }} /> : null;
       })()}
 
       {tasimaAcik && (

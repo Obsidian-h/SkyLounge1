@@ -130,12 +130,34 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const birimFiyat = kalemler[0].birimFiyat;
       const urunAd = kalemler[0].urun.ad;
 
-      // === FİYAT DEĞİŞTİR ===
+      // === FİYAT DEĞİŞTİR (adet bazlı — seçili kadar değişir, geri kalan eski fiyatta kalır) ===
       if (islem === "fiyat") {
-        for (const kalem of kalemler) {
-          await tx.siparisKalem.update({ where: { id: kalem.id }, data: { birimFiyat: body.yeniFiyat! } });
+        if (adet >= toplamMevcut) {
+          // Tamamının fiyatı değişiyor
+          for (const kalem of kalemler) {
+            await tx.siparisKalem.update({ where: { id: kalem.id }, data: { birimFiyat: body.yeniFiyat! } });
+          }
+        } else {
+          // Kısmi fiyat değişikliği — kalem bölünecek
+          let kalan = adet;
+          for (const kalem of kalemler) {
+            if (kalan <= 0) break;
+            const degisecek = Math.min(kalan, kalem.adet);
+
+            if (degisecek >= kalem.adet) {
+              // Tüm kalemi yeni fiyata güncelle
+              await tx.siparisKalem.update({ where: { id: kalem.id }, data: { birimFiyat: body.yeniFiyat! } });
+            } else {
+              // Kalemi böl: eski fiyatla kalan + yeni fiyatla ayrılan
+              await tx.siparisKalem.update({ where: { id: kalem.id }, data: { adet: kalem.adet - degisecek } });
+              await tx.siparisKalem.create({
+                data: { siparisId: kalem.siparisId, urunId: kalem.urunId, adet: degisecek, birimFiyat: body.yeniFiyat!, not: kalem.not },
+              });
+            }
+            kalan -= degisecek;
+          }
         }
-        return { urunAd, islem, adet: toplamMevcut, masaDurum: "DOLU", hedefMasaId: undefined };
+        return { urunAd, islem, adet, masaDurum: "DOLU", hedefMasaId: undefined };
       }
 
       // === İKRAM: Ürünü kalemde bırak, sadece ödeme kaydı oluştur ===

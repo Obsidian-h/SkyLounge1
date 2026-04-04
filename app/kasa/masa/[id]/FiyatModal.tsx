@@ -6,12 +6,13 @@ import type { GrupluKalem } from "./types";
 
 interface Props {
   kalem: GrupluKalem;
+  seciliAdet: number;
   yukleniyor: boolean;
   onUygula: (yeniFiyat: number) => Promise<void>;
   onKapat: () => void;
 }
 
-export default function FiyatModal({ kalem, yukleniyor, onUygula, onKapat }: Props) {
+export default function FiyatModal({ kalem, seciliAdet, yukleniyor, onUygula, onKapat }: Props) {
   const [deger, setDeger] = useState("");
   const [eksi, setEksi] = useState(false);
   const ekstra = parseFloat(deger) || 0;
@@ -23,6 +24,7 @@ export default function FiyatModal({ kalem, yukleniyor, onUygula, onKapat }: Pro
         <h3 className="text-lg font-black text-white text-center">Fiyat Guncelle</h3>
         <p className="text-center text-sm text-gray-400">
           {kalem.ad} · <span className="text-white font-bold">{kalem.birim.toFixed(0)} TL</span>
+          {seciliAdet < kalem.toplamAdet && <span className="text-amber-400"> · {seciliAdet}/{kalem.toplamAdet} adet</span>}
         </p>
 
         {/* Ekle / Çıkar toggle */}
@@ -48,8 +50,8 @@ export default function FiyatModal({ kalem, yukleniyor, onUygula, onKapat }: Pro
             <p className="text-sm text-gray-400">
               {kalem.birim.toFixed(0)} TL {eksi ? "−" : "+"} {ekstra.toFixed(0)} TL = <span className="text-white font-black text-lg">{yeniFiyat.toFixed(0)} TL</span>
             </p>
-            {kalem.toplamAdet > 1 && (
-              <p className="text-xs text-gray-500 mt-1">{kalem.toplamAdet} adet × {yeniFiyat.toFixed(0)} TL = {(yeniFiyat * kalem.toplamAdet).toFixed(0)} TL</p>
+            {seciliAdet > 1 && (
+              <p className="text-xs text-gray-500 mt-1">{seciliAdet} adet x {yeniFiyat.toFixed(0)} TL = {(yeniFiyat * seciliAdet).toFixed(0)} TL</p>
             )}
           </div>
         )}
