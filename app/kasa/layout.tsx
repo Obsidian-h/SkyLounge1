@@ -7,7 +7,6 @@ import Link from "next/link";
 const menuItems = [
   { href: "/kasa", label: "Masalar" },
   { href: "/kasa/raporlar", label: "Raporlar" },
-  { href: "/kasa/giderler", label: "Giderler" },
 ];
 
 export default function KasaLayout({ children }: { children: React.ReactNode }) {

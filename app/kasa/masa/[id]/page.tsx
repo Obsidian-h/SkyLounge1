@@ -32,6 +32,7 @@ export default function KasaMasaPage() {
   const [duzleAcik, setDuzleAcik] = useState(false);
   const [siparisAcik, setSiparisAcik] = useState(false);
   const [transferAcik, setTransferAcik] = useState(false);
+  const [bolmeAktif, setBolmeAktif] = useState<number | null>(null); // kac kisiye bolunuyor
 
   // Seçili ürünler
   const [seciliUrunler, setSeciliUrunler] = useState<Map<string, number>>(new Map());
@@ -135,7 +136,7 @@ export default function KasaMasaPage() {
       if (res.ok) {
         setBildirim(basariBildirim || data.mesaj || "Tamam");
         if (data.masaDurum === "BOS" || data.tamamen) setTimeout(() => router.push("/kasa"), 800);
-        else { setNumpadDeger(""); await yukle(); }
+        else { setNumpadDeger(""); setBolmeAktif(null); await yukle(); }
         return data;
       } else { setBildirim(data.hata || "Hata"); return null; }
     } catch { setBildirim("Baglanti hatasi"); return null; }
@@ -159,7 +160,9 @@ export default function KasaMasaPage() {
     if (!kalem) return;
     const max = islemMax(key);
     if (max <= 0) { setBildirim("Odenen urun silinemez"); return; }
-    apiIslem(`/api/masalar/${masaId}/kalem`, { islem: "sil", urunId: kalem.urunId, adet: Math.min(seciliUrunler.get(key) || max, max), birimFiyat: kalem.birim });
+    const secili = seciliUrunler.get(key);
+    if (!secili) { setBildirim("Once urune tiklayarak adet secin"); return; }
+    apiIslem(`/api/masalar/${masaId}/kalem`, { islem: "sil", urunId: kalem.urunId, adet: Math.min(secili, max), birimFiyat: kalem.birim });
   };
 
   const urunIkram = (key: string) => {
@@ -167,7 +170,9 @@ export default function KasaMasaPage() {
     if (!kalem) return;
     const max = islemMax(key);
     if (max <= 0) { setBildirim("Odenen urun ikram edilemez"); return; }
-    apiIslem(`/api/masalar/${masaId}/kalem`, { islem: "ikram", urunId: kalem.urunId, adet: Math.min(seciliUrunler.get(key) || max, max), birimFiyat: kalem.birim });
+    const secili = seciliUrunler.get(key);
+    if (!secili) { setBildirim("Once urune tiklayarak adet secin"); return; }
+    apiIslem(`/api/masalar/${masaId}/kalem`, { islem: "ikram", urunId: kalem.urunId, adet: Math.min(secili, max), birimFiyat: kalem.birim });
   };
 
   const urunTasiBaslat = (key: string) => {
@@ -175,8 +180,10 @@ export default function KasaMasaPage() {
     if (!kalem) return;
     const max = islemMax(key);
     if (max <= 0) { setBildirim("Odenen urun tasinamaz"); return; }
+    const secili = seciliUrunler.get(key);
+    if (!secili) { setBildirim("Once urune tiklayarak adet secin"); return; }
     setTasimaUrunId(kalem.urunId);
-    setTasimaAdet(Math.min(seciliUrunler.get(key) || max, max));
+    setTasimaAdet(Math.min(secili, max));
     setTasimaFiyat(kalem.birim);
     setTopluTasima(false);
     fetch("/api/masalar").then(r => r.json()).then(setMasalar);
@@ -356,8 +363,46 @@ export default function KasaMasaPage() {
       {/* Numpad + Odeme */}
       {kalan > 0 && (
         <div className="rounded-2xl bg-white/[0.04] border border-white/5 p-4 space-y-3">
-          <Numpad deger={numpadDeger} onChange={setNumpadDeger} placeholder={odenecekTutar.toFixed(0)} suffix="TL" altBilgi={numpadDeger ? "Manuel tutar" : secimAktif ? "Secili urunler toplami" : "Kalan hesap"} />
-          <button onClick={() => setNumpadDeger(kalan.toFixed(0))} className="w-full h-12 rounded-xl text-sm font-bold bg-amber-500/15 text-amber-400 active:scale-95 transition-all">TAM ({kalan.toFixed(0)} TL)</button>
+          <Numpad deger={numpadDeger} onChange={setNumpadDeger} placeholder={odenecekTutar.toFixed(0)} suffix="TL" altBilgi={numpadDeger ? "Manuel tutar" : secimAktif ? "Secili urunler toplami" : bolmeAktif ? `${bolmeAktif} kisiye bolundu` : "Kalan hesap"} />
+
+          <div className="flex gap-2">
+            <button onClick={() => setNumpadDeger(kalan.toFixed(0))} className="flex-1 h-12 rounded-xl text-sm font-bold bg-amber-500/15 text-amber-400 active:scale-95 transition-all">TAM ({kalan.toFixed(0)} TL)</button>
+
+            {/* Hesap Bolme */}
+            <div className="flex gap-1">
+              {[2, 3, 4].map(n => {
+                const aktif = bolmeAktif === n;
+                return (
+                  <button key={n} onClick={() => {
+                    if (aktif) { setBolmeAktif(null); setNumpadDeger(""); }
+                    else {
+                      setBolmeAktif(n);
+                      const kisiBasiTutar = Math.ceil(kalan / n);
+                      setNumpadDeger(kisiBasiTutar.toFixed(0));
+                    }
+                  }}
+                    className={`w-12 h-12 rounded-xl text-xs font-black active:scale-95 transition-all flex flex-col items-center justify-center leading-tight ${
+                      aktif ? "bg-amber-500 text-black" : "bg-white/5 text-gray-400 hover:bg-white/10"
+                    }`}>
+                    <span className="text-[10px]">1/{n}</span>
+                    {aktif && <span className="text-[9px] font-bold">{Math.ceil(kalan / n)} TL</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Bolme aktifse kisi basi bilgi */}
+          {bolmeAktif && (
+            <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-amber-400/70">{bolmeAktif} kisiye bolundu</span>
+                <span className="text-sm font-black text-amber-400">{Math.ceil(kalan / bolmeAktif)} TL / kisi</span>
+              </div>
+              <p className="text-[10px] text-gray-500 mt-1">Tane tane odemek icin NAKIT veya KART ile alin. Her odeme sonrasi kalan guncellenir.</p>
+            </div>
+          )}
+
           <div className="grid grid-cols-3 gap-2">
             <button onClick={() => odemeGonder("NAKIT")} disabled={islemYukleniyor} className="rounded-xl bg-emerald-500/20 py-4 text-base font-black text-emerald-400 active:scale-95 transition-all disabled:opacity-50">NAKIT</button>
             <button onClick={() => odemeGonder("KART")} disabled={islemYukleniyor} className="rounded-xl bg-blue-500/20 py-4 text-base font-black text-blue-400 active:scale-95 transition-all disabled:opacity-50">KART</button>

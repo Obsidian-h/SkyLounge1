@@ -21,6 +21,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
+RUN mkdir -p /app/uploads/urunler && chown nextjs:nodejs /app/uploads/urunler
 
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next ./.next

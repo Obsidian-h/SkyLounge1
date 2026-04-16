@@ -43,3 +43,7 @@ next-env.d.ts
 # print-bridge
 /print-bridge/node_modules
 /print-bridge/dist
+
+# uploads (runtime data)
+/uploads/*
+!/uploads/.gitkeep

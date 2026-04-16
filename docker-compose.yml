@@ -26,6 +26,8 @@ services:
     environment:
       DATABASE_URL: postgresql://skyline:${POSTGRES_PASSWORD:-skyline123}@db:5432/skyline
       PORT: "3000"
+    volumes:
+      - ./uploads:/app/uploads
     depends_on:
       db:
         condition: service_healthy

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { yetkiKontrol } from "@/lib/auth";
 import { getIO } from "@/lib/get-io";
 import { parseIntSafe, parseBody } from "@/lib/utils";
+import { aktifGunTarih } from "@/lib/aktif-gun";
 
 /**
  * Masadaki ürünler üzerinde işlem: sil, ikram, tasi, fiyat, toplu_tasi
@@ -11,6 +12,7 @@ import { parseIntSafe, parseBody } from "@/lib/utils";
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const k = await yetkiKontrol(["KASA", "ADMIN"]);
   if (!k) return NextResponse.json({ hata: "Yetkisiz" }, { status: 401 });
+  const gunTarih = await aktifGunTarih();
 
   const masaId = parseIntSafe((await params).id);
   if (!masaId) return NextResponse.json({ hata: "Geçersiz masa ID" }, { status: 400 });
@@ -171,11 +173,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         const ikramTutar = Number(birimFiyat) * adet;
         const detayJson = JSON.stringify([{ urunId, adet, ad: urunAd }]);
 
+        // Ikram kaydini dusur
+        await tx.iptalKayit.create({
+          data: {
+            masaNo: masa.no, urunAd, kategoriAd: kalemler[0].urun.kategori?.ad || "",
+            adet, birimFiyat, toplam: ikramTutar,
+            islem: "IKRAM", yapanAd: k.ad,
+            garsonAd: kalemler[0].siparis?.kullanici?.ad || "", gunTarih,
+          },
+        });
+
         await tx.odeme.create({
           data: { masaId, kullaniciId: k.id, tip: "IKRAM", tutar: ikramTutar, detay: detayJson },
         });
         await tx.odemeKayit.create({
-          data: { masaNo: masa.no, tip: "IKRAM", tutar: ikramTutar, kasaAd: k.ad, detay: `${adet}x ${urunAd} ikram` },
+          data: { masaNo: masa.no, tip: "IKRAM", tutar: ikramTutar, kasaAd: k.ad, detay: `${adet}x ${urunAd} ikram`, gunTarih },
         });
 
         const masaDurum = await masaTemizle(tx, masaId);
@@ -183,6 +195,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       }
 
       // === SİL veya TAŞI: Ürünü kalemden çıkar ===
+      // Silme ise kayıt düş
+      if (islem === "sil") {
+        await tx.iptalKayit.create({
+          data: {
+            masaNo: masa.no, urunAd, kategoriAd: kalemler[0].urun.kategori?.ad || "",
+            adet, birimFiyat, toplam: Number(birimFiyat) * adet,
+            islem: "SIL", yapanAd: k.ad,
+            garsonAd: kalemler[0].siparis?.kullanici?.ad || "", gunTarih,
+          },
+        });
+      }
+
       let kalan = adet;
       for (const kalem of kalemler) {
         if (kalan <= 0) break;
@@ -198,6 +222,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (islem === "tasi") {
         const hedefMasa = await tx.masa.findUnique({ where: { id: body.hedefMasaId! } });
         if (!hedefMasa) throw new Error("Hedef masa bulunamadı");
+
+        // Tasima kaydini dusur
+        await tx.iptalKayit.create({
+          data: {
+            masaNo: masa.no, urunAd, kategoriAd: kalemler[0].urun.kategori?.ad || "",
+            adet, birimFiyat, toplam: Number(birimFiyat) * adet,
+            islem: "TASI", yapanAd: k.ad,
+            garsonAd: `M${masa.no} → M${hedefMasa.no}`, gunTarih,
+          },
+        });
 
         await tx.siparis.create({
           data: {
@@ -281,6 +315,9 @@ async function masaTemizle(tx: Prisma.TransactionClient, masaId: number): Promis
   for (const o of odemeler) odenenToplam += Number(o.tutar);
 
   if (odenenToplam >= urunToplam && urunToplam > 0) {
+    // Aktif gun tarihini al
+    const aktifGun = await tx.gunKayit.findFirst({ where: { durum: "ACIK" }, select: { tarih: true } });
+    const gt = aktifGun?.tarih || null;
     // Satış kayıtları oluştur ve masayı kapat
     for (const s of kalanSiparisler) {
       for (const x of s.kalemler) {
@@ -288,7 +325,8 @@ async function masaTemizle(tx: Prisma.TransactionClient, masaId: number): Promis
           data: {
             masaNo: masa.no, urunAd: x.urun.ad, kategoriAd: x.urun.kategori?.ad || "",
             adet: x.adet, birimFiyat: x.birimFiyat,
-            toplam: Number(x.birimFiyat) * x.adet, garsonAd: s.kullanici?.ad || "",
+            toplam: Number(x.birimFiyat) * x.adet, garsonAd: s.kullanici?.ad || "", gunTarih: gt,
+            siparisTarih: s.createdAt,
           },
         });
       }

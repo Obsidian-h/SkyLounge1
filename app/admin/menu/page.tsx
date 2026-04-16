@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 
 interface Kategori { id: number; ad: string; sira: number; aktif: boolean; _count: { urunler: number }; }
-interface Urun { id: number; ad: string; fiyat: number; kategoriId: number; aktif: boolean; sira: number; kategori: { ad: string }; }
+interface Urun { id: number; ad: string; fiyat: number; kategoriId: number; aktif: boolean; sira: number; gorsel?: string | null; kategori: { ad: string }; }
 
 export default function MenuPage() {
   const [kategoriler, setKategoriler] = useState<Kategori[]>([]);
@@ -19,6 +19,8 @@ export default function MenuPage() {
   const [urunFiyat, setUrunFiyat] = useState("");
   const [urunKatId, setUrunKatId] = useState<number>(0);
   const [bildirim, setBildirim] = useState("");
+  const [gorselDosya, setGorselDosya] = useState<File | null>(null);
+  const [gorselOnizleme, setGorselOnizleme] = useState<string | null>(null);
 
   const yukle = useCallback(async () => {
     const [kRes, uRes] = await Promise.all([fetch("/api/kategoriler"), fetch("/api/urunler")]);
@@ -65,26 +67,72 @@ export default function MenuPage() {
     yukle();
   };
 
+  const gorselSikistir = (file: File): Promise<File> => {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const MAX = 1200;
+        let w = img.width, h = img.height;
+        if (w > MAX || h > MAX) {
+          if (w > h) { h = Math.round((h * MAX) / w); w = MAX; }
+          else { w = Math.round((w * MAX) / h); h = MAX; }
+        }
+        canvas.width = w;
+        canvas.height = h;
+        canvas.getContext("2d")!.drawImage(img, 0, 0, w, h);
+        canvas.toBlob((blob) => {
+          resolve(new File([blob!], file.name, { type: "image/jpeg" }));
+        }, "image/jpeg", 0.8);
+      };
+      img.src = URL.createObjectURL(file);
+    });
+  };
+
+  const gorselSec = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const sikistirilmis = await gorselSikistir(file);
+    setGorselDosya(sikistirilmis);
+    setGorselOnizleme(URL.createObjectURL(sikistirilmis));
+  };
+
   // Ürün CRUD
   const urunAc = (urun?: Urun) => {
     setUrunModal({ acik: true, duzenle: urun });
     setUrunAd(urun?.ad || "");
     setUrunFiyat(urun ? Number(urun.fiyat).toFixed(0) : "");
     setUrunKatId(urun?.kategoriId || seciliKat || 0);
+    setGorselDosya(null);
+    setGorselOnizleme(urun?.gorsel || null);
   };
 
   const urunKaydet = async () => {
     if (!urunAd.trim() || !urunFiyat || !urunKatId) return;
+    let urunId: number;
     if (urunModal.duzenle) {
-      await fetch(`/api/urunler/${urunModal.duzenle.id}`, {
+      urunId = urunModal.duzenle.id;
+      await fetch(`/api/urunler/${urunId}`, {
         method: "PATCH", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ad: urunAd, fiyat: Number(urunFiyat), kategoriId: urunKatId }),
       });
     } else {
-      await fetch("/api/urunler", {
+      const res = await fetch("/api/urunler", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ad: urunAd, fiyat: Number(urunFiyat), kategoriId: urunKatId }),
       });
+      const yeni = await res.json();
+      urunId = yeni.id;
+    }
+    // Gorsel yukle
+    if (gorselDosya) {
+      const fd = new FormData();
+      fd.append("gorsel", gorselDosya);
+      await fetch(`/api/urunler/${urunId}/gorsel`, { method: "POST", body: fd });
+    }
+    // Gorsel silindi mi?
+    if (!gorselOnizleme && urunModal.duzenle?.gorsel) {
+      await fetch(`/api/urunler/${urunModal.duzenle.id}/gorsel`, { method: "DELETE" });
     }
     setUrunModal({ acik: false });
     setBildirim(urunModal.duzenle ? "Ürün güncellendi ✓" : "Ürün eklendi ✓");
@@ -143,6 +191,7 @@ export default function MenuPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-white/5 text-xs text-gray-500">
+                  <th className="w-10 px-2 py-3"></th>
                   <th className="px-4 py-3 text-left font-medium">Ürün</th>
                   <th className="px-4 py-3 text-right font-medium">Fiyat</th>
                   <th className="px-4 py-3 text-right font-medium">İşlem</th>
@@ -151,6 +200,15 @@ export default function MenuPage() {
               <tbody>
                 {filtrelenmis.map((u, i) => (
                   <tr key={u.id} className={`border-b border-white/[0.03] ${i % 2 === 1 ? "bg-white/[0.02]" : ""}`}>
+                    <td className="px-2 py-2">
+                      {u.gorsel ? (
+                        <img src={u.gorsel} alt="" className="h-8 w-8 rounded-lg object-cover" />
+                      ) : (
+                        <div className="h-8 w-8 rounded-lg bg-white/5 flex items-center justify-center">
+                          <svg className="h-4 w-4 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                        </div>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-white font-medium">{u.ad}</td>
                     <td className="px-4 py-3 text-right text-amber-400 font-bold">{Number(u.fiyat).toFixed(0)}  TL</td>
                     <td className="px-4 py-3">
@@ -161,7 +219,7 @@ export default function MenuPage() {
                     </td>
                   </tr>
                 ))}
-                {filtrelenmis.length === 0 && <tr><td colSpan={3} className="px-4 py-12 text-center text-gray-600">Bu kategoride ürün yok</td></tr>}
+                {filtrelenmis.length === 0 && <tr><td colSpan={4} className="px-4 py-12 text-center text-gray-600">Bu kategoride ürün yok</td></tr>}
               </tbody>
             </table>
           </div>
@@ -198,6 +256,25 @@ export default function MenuPage() {
               <option value={0} disabled>Kategori seç</option>
               {kategoriler.map(k => <option key={k.id} value={k.id} className="bg-[#1a1a2e]">{k.ad}</option>)}
             </select>
+            {/* Gorsel Upload */}
+            <div className="space-y-2">
+              <label className="text-xs text-gray-400">Ürün Görseli</label>
+              {gorselOnizleme ? (
+                <div className="relative inline-block">
+                  <img src={gorselOnizleme} alt="Önizleme" className="h-24 w-24 rounded-xl object-cover border border-white/10" />
+                  <button type="button" onClick={() => { setGorselOnizleme(null); setGorselDosya(null); }}
+                    className="absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-xs text-white hover:bg-red-400">×</button>
+                </div>
+              ) : (
+                <label className="flex h-24 w-full cursor-pointer items-center justify-center rounded-xl border-2 border-dashed border-white/10 hover:border-amber-500/30 transition-colors">
+                  <div className="text-center">
+                    <svg className="mx-auto h-6 w-6 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M12 16v-8m0 0l-3 3m3-3l3 3M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                    <span className="text-xs text-gray-500 mt-1">Fotoğraf Seç</span>
+                  </div>
+                  <input type="file" accept="image/*" onChange={gorselSec} className="hidden" />
+                </label>
+              )}
+            </div>
             <div className="flex gap-2">
               <button onClick={() => setUrunModal({ acik: false })} className="flex-1 rounded-xl bg-white/5 py-2.5 text-sm text-gray-400">İptal</button>
               <button onClick={urunKaydet} className="flex-1 rounded-xl bg-amber-500 py-2.5 text-sm font-bold text-black">Kaydet</button>

@@ -9,6 +9,7 @@ const navItems = [
   { href: "/admin/masalar", label: "Masalar", icon: "M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" },
   { href: "/admin/kullanicilar", label: "Kullanıcılar", icon: "M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" },
   { href: "/admin/raporlar", label: "Raporlar", icon: "M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" },
+  { href: "/admin/qr", label: "QR Menü", icon: "M3 3h7v7H3V3zm1 1v5h5V4H4zm10-1h7v7h-7V3zm1 1v5h5V4h-5zM3 14h7v7H3v-7zm1 1v5h5v-5H4zm11 0h1v1h-1v-1zm3 0h1v1h-1v-1zm-3 3h1v1h-1v-1zm1.5-1.5h1v1h-1v-1zm1.5 3h1v1h-1v-1zm3-3h1v1h-1v-1zm0 3h1v1h-1v-1z" },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

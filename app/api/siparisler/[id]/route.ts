@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { yetkiKontrol } from "@/lib/auth";
 import { getIO } from "@/lib/get-io";
 import { parseIntSafe, parseBody } from "@/lib/utils";
+import { aktifGunTarih } from "@/lib/aktif-gun";
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const k = await yetkiKontrol(["GARSON", "KASA", "ADMIN"]);
@@ -22,6 +23,22 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     const io = getIO();
     if (io) io.to("room:kasa").emit("siparis:guncelle", { siparisId: siparis.id, durum: siparis.durum });
+
+    // Iptal kaydi dusur
+    if (body.durum === "IPTAL" && siparis.kalemler.length > 0) {
+      const gunTarih = await aktifGunTarih();
+      for (const kalem of siparis.kalemler) {
+        await prisma.iptalKayit.create({
+          data: {
+            masaNo: siparis.masa.no, urunAd: kalem.urun.ad, kategoriAd: "",
+            adet: kalem.adet, birimFiyat: kalem.birimFiyat,
+            toplam: Number(kalem.birimFiyat) * kalem.adet,
+            islem: "IPTAL", yapanAd: k.ad,
+            garsonAd: siparis.kullanici?.ad || "", gunTarih,
+          },
+        });
+      }
+    }
 
     // Tüm siparişler iptal → masayı temizle
     if (body.durum === "IPTAL") {

@@ -5,6 +5,7 @@ import { yetkiKontrol } from "@/lib/auth";
 import { getIO } from "@/lib/get-io";
 import { parseBody } from "@/lib/utils";
 import { Decimal } from "@prisma/client/runtime/library";
+import { aktifGunTarih } from "@/lib/aktif-gun";
 
 interface OdemeBody {
   masaId?: number;
@@ -30,6 +31,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ hata: "Geçerli tutar gerekli" }, { status: 400 });
 
   try {
+    const gunTarih = await aktifGunTarih();
+
     const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const masa = await tx.masa.findUnique({ where: { id: masaId } });
       if (!masa) throw new Error("Masa bulunamadı");
@@ -84,6 +87,20 @@ export async function POST(req: NextRequest) {
       if (tip === "DUZLEME") {
         if (odemeTutar <= 0 || odemeTutar > kalanTutar.toNumber())
           throw new Error("Düzleme tutarı kalan miktardan fazla olamaz");
+
+        // Masada sadece nargile varsa, düzlemeyi nargile fiyatına yansıt
+        const tumNargile = tumKalemler.every(k => k.urun.ad.toLowerCase().includes("nargile") || k.urun.kategori?.ad?.toLowerCase().includes("nargile"));
+        if (tumNargile && tumKalemler.length > 0) {
+          // Düzleme tutarını nargile kalemlerine eşit dağıt
+          const toplamAdet = tumKalemler.reduce((t, k) => t + k.adet, 0);
+          const kisiBasi = odemeTutar / toplamAdet;
+          for (const k of tumKalemler) {
+            const yeniFiyat = Number(k.birimFiyat) - kisiBasi;
+            if (yeniFiyat > 0) {
+              await tx.siparisKalem.update({ where: { id: k.id }, data: { birimFiyat: yeniFiyat } });
+            }
+          }
+        }
       }
 
       // Fazla ödeme kontrolü
@@ -111,7 +128,7 @@ export async function POST(req: NextRequest) {
         data: { masaId, kullaniciId: k.id, tip: tipCast, tutar: new Decimal(odemeTutar), detay },
       });
       await tx.odemeKayit.create({
-        data: { masaNo: masa.no, tip: tipCast, tutar: new Decimal(odemeTutar), kasaAd: k.ad, detay },
+        data: { masaNo: masa.no, tip: tipCast, tutar: new Decimal(odemeTutar), kasaAd: k.ad, detay, gunTarih },
       });
 
       // Otomatik düzleme: seçili toplam > ödenen → fark düzlenir
@@ -144,7 +161,8 @@ export async function POST(req: NextRequest) {
                 kategoriAd: x.urun.kategori?.ad || "",
                 adet: x.adet, birimFiyat: x.birimFiyat,
                 toplam: new Decimal(x.birimFiyat).mul(x.adet),
-                garsonAd: s.kullanici?.ad || "",
+                garsonAd: s.kullanici?.ad || "", gunTarih,
+                siparisTarih: s.createdAt,
               },
             });
           }

@@ -16,13 +16,28 @@ export async function GET(req: NextRequest) {
   const { bas: basTarih } = gunAraligi(basStr);
   const { bit: bitTarih } = gunAraligi(bitStr);
 
-  const tarihFiltre = { createdAt: { gte: basTarih, lt: bitTarih } };
+  // gunTarih alani olan + eski kayitlar (gunTarih null)
+  const tarihler: string[] = [];
+  const d = new Date(basStr);
+  const bitD2 = new Date(bitStr);
+  while (d <= bitD2) { tarihler.push(d.toISOString().split("T")[0]); d.setDate(d.getDate() + 1); }
 
-  // Satış kayıtları (ürün bazlı)
-  const satislar = await prisma.satisKayit.findMany({ where: tarihFiltre, orderBy: { createdAt: "desc" } });
+  const eskiFiltre = { gunTarih: null, createdAt: { gte: basTarih, lt: bitTarih } };
 
-  // Ödeme kayıtları (tip bazlı — doğru kaynak)
-  const odemelerKayit = await prisma.odemeKayit.findMany({ where: tarihFiltre, orderBy: { createdAt: "desc" } });
+  const [satislarGt, satislarEski, odemelerGt, odemelerEski, iptallerGt, iptallerEski, giderlerGt, giderlerEski] = await Promise.all([
+    prisma.satisKayit.findMany({ where: { gunTarih: { in: tarihler } }, orderBy: { createdAt: "desc" } }),
+    prisma.satisKayit.findMany({ where: eskiFiltre, orderBy: { createdAt: "desc" } }),
+    prisma.odemeKayit.findMany({ where: { gunTarih: { in: tarihler } }, orderBy: { createdAt: "desc" } }),
+    prisma.odemeKayit.findMany({ where: eskiFiltre, orderBy: { createdAt: "desc" } }),
+    prisma.iptalKayit.findMany({ where: { gunTarih: { in: tarihler } }, orderBy: { createdAt: "desc" } }),
+    prisma.iptalKayit.findMany({ where: { gunTarih: null, createdAt: { gte: basTarih, lt: bitTarih } }, orderBy: { createdAt: "desc" } }),
+    prisma.gider.findMany({ where: { gunTarih: { in: tarihler } }, orderBy: { createdAt: "desc" } }),
+    prisma.gider.findMany({ where: { gunTarih: null, createdAt: { gte: basTarih, lt: bitTarih } }, orderBy: { createdAt: "desc" } }),
+  ]);
+  const satislar = [...satislarGt, ...satislarEski];
+  const odemelerKayit = [...odemelerGt, ...odemelerEski];
+  const iptalKayitlar = [...iptallerGt, ...iptallerEski];
+  const tumGiderler = [...giderlerGt, ...giderlerEski];
 
   // --- ÜRÜN BAZLI ---
   const urunMap = new Map<string, { ad: string; kategori: string; adet: number; toplam: Decimal }>();
@@ -86,6 +101,49 @@ export async function GET(req: NextRequest) {
   let genelAdet = 0;
   for (const r of satislar) { genelUrunToplam = genelUrunToplam.add(new Decimal(r.toplam)); genelAdet += r.adet; }
 
+  // --- NARGİLE BAZLI (fiyat bazlı gruplama) ---
+  const nargileFiyatMap = new Map<number, { fiyat: number; adet: number; toplam: number }>();
+  let nargileToplamAdet = 0;
+  let nargileToplamTutar = 0;
+  for (const r of satislar) {
+    if (r.urunAd.toLowerCase().includes("nargile") || r.kategoriAd.toLowerCase().includes("nargile")) {
+      const fiyat = Number(r.birimFiyat);
+      const m = nargileFiyatMap.get(fiyat);
+      if (m) { m.adet += r.adet; m.toplam += Number(r.toplam); }
+      else nargileFiyatMap.set(fiyat, { fiyat, adet: r.adet, toplam: Number(r.toplam) });
+      nargileToplamAdet += r.adet;
+      nargileToplamTutar += Number(r.toplam);
+    }
+  }
+  const nargileBazli = Array.from(nargileFiyatMap.values()).sort((a, b) => b.adet - a.adet);
+
+  // --- GİDER BAZLI ---
+  const gunSayisi = tarihler.length || 1;
+  let toplamGider = 0;
+  const giderKatMap = new Map<string, { kategori: string; toplam: number; adet: number }>();
+  const giderListesi = tumGiderler.map(g => {
+    const tutar = Number(g.tutar);
+    // Aylik giderleri gun sayisina bol
+    const etkiliFiyat = g.tip === "AYLIK" ? tutar / 30 * gunSayisi : tutar;
+    toplamGider += etkiliFiyat;
+    const m = giderKatMap.get(g.kategori);
+    if (m) { m.toplam += etkiliFiyat; m.adet++; }
+    else giderKatMap.set(g.kategori, { kategori: g.kategori, toplam: etkiliFiyat, adet: 1 });
+    return { id: g.id, aciklama: g.aciklama, tutar, kategori: g.kategori, tip: g.tip, gunTarih: g.gunTarih, createdAt: g.createdAt };
+  });
+  const giderKategoriBazli = Array.from(giderKatMap.values()).sort((a, b) => b.toplam - a.toplam);
+
+  // --- IPTAL/SILME BAZLI ---
+  const iptalBazli = iptalKayitlar.map(i => ({
+    masaNo: i.masaNo, urunAd: i.urunAd, kategoriAd: i.kategoriAd,
+    adet: i.adet, birimFiyat: Number(i.birimFiyat), toplam: Number(i.toplam),
+    islem: i.islem, yapanAd: i.yapanAd, garsonAd: i.garsonAd,
+    createdAt: i.createdAt,
+  }));
+  let iptalToplam = 0;
+  let iptalAdet = 0;
+  for (const i of iptalKayitlar) { iptalToplam += Number(i.toplam); iptalAdet += i.adet; }
+
   return NextResponse.json({
     genelToplam: genelCiro.toNumber(),
     genelAdet,
@@ -94,8 +152,17 @@ export async function GET(req: NextRequest) {
     urunBazli,
     kategoriBazli,
     garsonBazli,
+    nargileBazli,
+    nargileToplamAdet,
+    nargileToplamTutar,
+    giderler: giderListesi,
+    toplamGider,
+    giderKategoriBazli,
     saatBazli,
     masaBazli,
+    iptalBazli,
+    iptalToplam,
+    iptalAdet,
     sonOdemeler: odemelerKayit.slice(0, 50).map(o => ({
       id: o.id, masaNo: o.masaNo, tip: o.tip, tutar: Number(o.tutar),
       kasaAd: o.kasaAd, detay: o.detay, createdAt: o.createdAt,

@@ -16,10 +16,13 @@ enum Rol {
 enum MasaDurum {
   BOS
   DOLU
+  ACIK
+  HESAP
 }
 
 enum SiparisDurum {
   BEKLIYOR
+  HAZIRLANIYOR
   HAZIR
   TESLIM
   IPTAL
@@ -54,21 +57,27 @@ model Kategori {
 }
 
 model Urun {
-  id           Int     @id @default(autoincrement())
-  ad           String
-  fiyat        Decimal @db.Decimal(10, 2)
-  kategoriId   Int
-  aktif        Boolean @default(true)
-  sira         Int     @default(0)
+  id            Int     @id @default(autoincrement())
+  ad            String
+  fiyat         Decimal @db.Decimal(10, 2)
+  kategoriId    Int
+  mutfakYazdir  Boolean @default(false)
+  aktif         Boolean @default(true)
+  sira          Int     @default(0)
+  stok          Int?
+  gorsel        String?
 
   kategori      Kategori       @relation(fields: [kategoriId], references: [id])
   siparisKalem  SiparisKalem[]
 }
 
 model Masa {
-  id    Int      @id @default(autoincrement())
-  no    Int      @unique
-  durum MasaDurum @default(BOS)
+  id        Int       @id @default(autoincrement())
+  no        Int       @unique
+  ad        String?
+  alan      String    @default("IC")
+  durum     MasaDurum @default(BOS)
+  sonAcilis DateTime?
 
   siparislar Siparis[]
   odemeler   Odeme[]
@@ -112,15 +121,17 @@ model Odeme {
 }
 
 model SatisKayit {
-  id          Int      @id @default(autoincrement())
-  masaNo      Int
-  urunAd      String
-  kategoriAd  String
-  adet        Int
-  birimFiyat  Decimal  @db.Decimal(10, 2)
-  toplam      Decimal  @db.Decimal(10, 2)
-  garsonAd    String
-  createdAt   DateTime @default(now())
+  id           Int       @id @default(autoincrement())
+  masaNo       Int
+  urunAd       String
+  kategoriAd   String
+  adet         Int
+  birimFiyat   Decimal   @db.Decimal(10, 2)
+  toplam       Decimal   @db.Decimal(10, 2)
+  garsonAd     String
+  gunTarih     String?
+  siparisTarih DateTime? // urunun masaya eklendigi asil saat
+  createdAt    DateTime  @default(now())
 }
 
 model OdemeKayit {
@@ -130,6 +141,7 @@ model OdemeKayit {
   tutar       Decimal  @db.Decimal(10, 2)
   kasaAd      String
   detay       String?
+  gunTarih    String?
   createdAt   DateTime @default(now())
 }
 
@@ -138,6 +150,8 @@ model Gider {
   aciklama  String
   tutar     Decimal  @db.Decimal(10, 2)
   kategori  String   @default("Genel")
+  tip       String   @default("GUNLUK") // GUNLUK veya AYLIK
+  gunTarih  String?
   createdAt DateTime @default(now())
 }
 
@@ -145,4 +159,39 @@ model Ayar {
   id      Int    @id @default(autoincrement())
   anahtar String @unique
   deger   String
+}
+
+model GunKayit {
+  id          Int      @id @default(autoincrement())
+  tarih       String   // "2026-04-05" formatinda - kullanicinin girdigi tarih
+  acilisTarih DateTime @default(now())
+  kapanisTarih DateTime?
+  durum       GunDurum @default(ACIK)
+  nakit       Decimal? @db.Decimal(10, 2)
+  kart        Decimal? @db.Decimal(10, 2)
+  ikram       Decimal? @db.Decimal(10, 2)
+  duzleme     Decimal? @db.Decimal(10, 2)
+  toplam      Decimal? @db.Decimal(10, 2)
+  notlar      String?
+  kasaAd      String?
+}
+
+model IptalKayit {
+  id          Int      @id @default(autoincrement())
+  masaNo      Int
+  urunAd      String
+  kategoriAd  String
+  adet        Int
+  birimFiyat  Decimal  @db.Decimal(10, 2)
+  toplam      Decimal  @db.Decimal(10, 2)
+  islem       String   // "SIL", "IPTAL", "TASI", "IKRAM"
+  yapanAd     String
+  garsonAd    String?
+  gunTarih    String?
+  createdAt   DateTime @default(now())
+}
+
+enum GunDurum {
+  ACIK
+  KAPALI
 }

@@ -10,15 +10,19 @@ export async function GET(req: NextRequest) {
 
   const tarih = req.nextUrl.searchParams.get("tarih") || new Date().toISOString().split("T")[0];
   const { bas, bit } = gunAraligi(tarih);
-  const filtre = { createdAt: { gte: bas, lt: bit } };
+  const eskiFiltre = { gunTarih: null, createdAt: { gte: bas, lt: bit } };
 
-  // Kalıcı kayıtlar (kapanmış masalar)
-  const [satislar, odemeKayitlar, giderler, aktifOdemeler] = await Promise.all([
-    prisma.satisKayit.findMany({ where: filtre }),
-    prisma.odemeKayit.findMany({ where: filtre }),
-    prisma.gider.findMany({ where: filtre }),
-    prisma.odeme.findMany({ where: filtre }), // hala açık masaların ödemeleri
+  // gunTarih + eski kayitlar
+  const [satislarGt, satislarEski, odemeGt, odemeEski, giderler, aktifOdemeler] = await Promise.all([
+    prisma.satisKayit.findMany({ where: { gunTarih: tarih } }),
+    prisma.satisKayit.findMany({ where: eskiFiltre }),
+    prisma.odemeKayit.findMany({ where: { gunTarih: tarih } }),
+    prisma.odemeKayit.findMany({ where: eskiFiltre }),
+    prisma.gider.findMany({ where: { createdAt: { gte: bas, lt: bit } } }),
+    prisma.odeme.findMany({ where: { createdAt: { gte: bas, lt: bit } } }),
   ]);
+  const satislar = [...satislarGt, ...satislarEski];
+  const odemeKayitlar = [...odemeGt, ...odemeEski];
 
   // Ödeme tipleri — kalıcı + aktif birleştir
   const tipler = { NAKIT: new Decimal(0), KART: new Decimal(0), IKRAM: new Decimal(0), DUZLEME: new Decimal(0) };
